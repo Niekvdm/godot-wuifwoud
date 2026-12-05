@@ -90,9 +90,16 @@ uniform float clump_aniso = 0.7;
 //   canopy's edge, drawn at the mean (the foot's dark is a shadow the eye cannot resolve there).
 uniform float wall_px_lo = 2.0;
 uniform float wall_px_hi = 6.0;
+//   THE RELIEF (ForestFar's per-cell texture: the ground against its ~250 m surroundings, 0.5 level, +-30 m at the
+//   ends): ridges lighter, gullies darker by up to relief_gain, faded in with the stands (the cards carry none).
+uniform sampler2D relief : filter_linear, repeat_disable;
+uniform bool relief_on = false;
+uniform int relief_texels = 256;
+uniform float relief_gain = 0.4;
+
 // Diagnostics (tools; 0 in play), flat emitted colours no natural pixel has: 1 the canopy magenta and the walls red, cut
 // as drawn; 2 the same with no cut at all (the whole mesh: where the shell stands, whatever its cover and the handover).
-uniform int debug_mode = 0;
+uniform int debug_mode = 0;   // 3: the path that drew the pixel (red a crown hit, green the floor, blue clumps, yellow wall)
 // THE COST SWITCHES (ForestSpawner far_near_collapse / far_layer_prune), each the same picture for less work.
 // NEAR COLLAPSE: every pixel nearer than the handover's start is dropped (the first test in fragment()), yet a cell is
 // 4 km across, so the shell around the camera was rasterised (the canopy over a forest road fills half the screen) only
@@ -310,6 +317,7 @@ void fragment() {
 		vec3 geo = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 		vec3 albedo;
 		vec3 nw = geo;
+		vec3 dbg_c = vec3(0.0, 0.0, 1.0);   // debug_mode 3: blue the clumps / crowns past the layer
 		float down = dot(-vw, -geo);   // how fast the view ray sinks into the layer, per metre
 		// the crown layer where a crown spans more than about a pixel ACROSS the screen (dithered into the clumps past
 		// that): the smaller derivative, as a grazing view foreshortens the other and the layer is what draws it right
@@ -341,7 +349,9 @@ void fragment() {
 					discard;
 				}
 				albedo = meanp.rgb * understorey * pom_gain;
+				dbg_c = vec3(0.0, 1.0, 0.0);    // green: the layer's floor between crowns
 			} else {
+				dbg_c = vec3(1.0, 0.0, 0.0);        // red: a crown the layer's ray met
 				vec3 col = far_pick(row, far_h12(cid + 19.7), meanp.rgb);
 				albedo = col * mix(crown_ao, 1.0, clamp(hh / dep_m, 0.0, 1.0)) * pom_gain;
 				float x = length(rel);
@@ -380,6 +390,7 @@ void fragment() {
 				float wall_px = max(spacing * 2.5, 6.0) / max(fwidth(wpos.y), 1e-3);
 				float foot_w = smoothstep(wall_px_lo, wall_px_hi, wall_px);
 				albedo = meanp.rgb * mix(far_shade, mix(wall_floor, 0.75, up), foot_w);
+				dbg_c = vec3(1.0, 1.0, 0.0);    // yellow: a wall
 				// and lit as the canopy's edge (up) where the wall is too thin to show its side: lit side-on by a high
 				// sun it read as a dark line however light its colour
 				nw = normalize(mix(vec3(0.0, 1.0, 0.0), geo, foot_w));
@@ -413,9 +424,16 @@ void fragment() {
 			float n2 = far_vnoise(sp * 0.61 + 41.9);
 			albedo *= 1.0 + (n1 - 0.5) * 2.0 * stand_bright * stand_w;
 			albedo = mix(albedo, albedo * vec3(1.07, 1.04, 0.82), clamp((n2 - 0.35) * 1.6, 0.0, 1.0) * stand_warm * 4.0 * stand_w);
+			if (relief_on) {
+				float tpi = (texture(relief, (wpos.xz - cell_origin) / cell_size + 0.5 / float(relief_texels)).r - 0.5) * 2.0;
+				albedo *= 1.0 + tpi * relief_gain * stand_w;
+			}
 		}
 		NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
-		ALBEDO = debug_mode == 1 ? vec3(0.0) : albedo;
+		ALBEDO = debug_mode == 1 || debug_mode == 3 ? vec3(0.0) : albedo;
+		if (debug_mode == 3) {
+			EMISSION = dbg_c;
+		}
 		if (debug_mode == 1) {
 			EMISSION = wall ? vec3(1.0, 0.0, 0.0) : vec3(1.0, 0.0, 1.0);
 		}

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The far forest is lighter on its ridges and darker in its gullies (`relief`, `relief_gain`). Each cell gets a small
+  relief texture, made on the worker from the ground samples it is built from: the ground's height against its ~250 m
+  surroundings, the window's one-region margin keeping it continuous across cells (9 ms of worker time a cell).
+  `debug_mode` 3 colours each pixel by the path that drew it (a crown the layer's ray met, the layer's floor, the
+  clumps, a wall).
 - The far forest past its clumps is no longer one flat colour. Stands (`stand_m`, `stand_bright`, `stand_warm`): two
   octaves of world-anchored noise at ~160 m move the canopy's brightness and warmth by patch, faded in past the cards;
   a fill (`fill_k`, `fill_amp`) keeps crown-group texture where the clumps have gone under two pixels, fading on its

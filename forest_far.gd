@@ -645,7 +645,69 @@ static func _run_build(job: Dictionary) -> void:
 		return
 	var tex := Image.create_from_data(tw, tw, false, Image.FORMAT_RGBA8, res["texels"])
 	tex.generate_mipmaps()
-	job["out"] = {"arrays": res["arrays"], "quads": int(res["quads"]), "tex": tex}
+	job["out"] = {"arrays": res["arrays"], "quads": int(res["quads"]), "tex": tex, "relief": _relief(job["p"])}
+
+
+## THE RELIEF (forest_far.gdshader `relief`): where the cell's ground stands against its surroundings (its height
+## minus the height smoothed over ~RELIEF_HALVINGS halvings of the shell's grid: 16 m x 16 = 256 m at the defaults), as
+## R8 over the cell at the grid's points, 0.5 level, +-RELIEF_M at the ends. A forest seen from afar is lighter on its
+## ridges and darker in its gullies (the sky they see, the light they catch); the shell's mesh carries the slope but
+## not that. Made on the worker from the ground samples the cell was built from, its window's one-region margin making
+## the smoothing agree across cells. A region with no ground takes the window's mean. Null when there is no ground.
+const RELIEF_HALVINGS := 4
+const RELIEF_M := 30.0
+
+
+static func _relief(p: Dictionary) -> Image:
+	var s := int(p["s"])
+	var rm := float(p["rm"])
+	var cr := int(round(float(p["cell_m"]) / rm))
+	if s <= 0 or cr <= 0:
+		return null
+	var grounds: Dictionary = p["grounds"]
+	var base := Vector2i(int(round(p["origin"].x / rm)) - 1, int(round(p["origin"].y / rm)) - 1)
+	var span := cr + 2
+	var sum := 0.0
+	var n := 0
+	for loc in grounds:
+		var a: PackedFloat32Array = grounds[loc]
+		if a.size() == s * s:
+			sum += _sum(a)
+			n += a.size()
+	if n == 0:
+		return null
+	var fill := PackedFloat32Array()
+	fill.resize(s)
+	fill.fill(sum / float(n))
+	var w := s * span
+	var rows := PackedFloat32Array()
+	for rz in span:
+		for j in s:
+			for rx in span:
+				var a: PackedFloat32Array = grounds.get(base + Vector2i(rx, rz), PackedFloat32Array())
+				rows.append_array(a.slice(j * s, (j + 1) * s) if a.size() == s * s else fill)
+	var img := Image.create_from_data(w, w, false, Image.FORMAT_RF, rows.to_byte_array())
+	var low := img.duplicate() as Image
+	for _k in RELIEF_HALVINGS:
+		low.resize(maxi(low.get_width() / 2, 1), maxi(low.get_height() / 2, 1), Image.INTERPOLATE_BILINEAR)
+	low.resize(w, w, Image.INTERPOLATE_CUBIC)
+	var lo := low.get_data().to_float32_array()
+	var cw := s * cr
+	var out := PackedByteArray()
+	out.resize(cw * cw)
+	for z in cw:
+		var row := (z + s) * w + s
+		for x in cw:
+			var d := (rows[row + x] - lo[row + x]) / RELIEF_M
+			out[z * cw + x] = int(round(clampf(0.5 + 0.5 * d, 0.0, 1.0) * 255.0))
+	return Image.create_from_data(cw, cw, false, Image.FORMAT_L8, out)
+
+
+static func _sum(a: PackedFloat32Array) -> float:
+	var t := 0.0
+	for v in a:
+		t += v
+	return t
 
 
 ## Land finished workers (on this thread): summaries and samples kept (a summary for a map painted meanwhile is dropped:
@@ -740,6 +802,11 @@ func _finish_build(job: Dictionary, mesh: ArrayMesh) -> void:
 		cell["node"] = mi
 	mi.mesh = mesh
 	mi.material_override = mat
+	var relief: Image = out.get("relief")
+	mat.set_shader_parameter("relief_on", relief != null)
+	if relief != null:
+		mat.set_shader_parameter("relief", ImageTexture.create_from_image(relief))
+		mat.set_shader_parameter("relief_texels", relief.get_width())
 	_opt_to(mat, mi)
 	stats["built"] = int(stats["built"]) + 1
 
