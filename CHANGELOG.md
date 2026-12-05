@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The far forest past its clumps is no longer one flat colour. Stands (`stand_m`, `stand_bright`, `stand_warm`): two
+  octaves of world-anchored noise at ~160 m move the canopy's brightness and warmth by patch, faded in past the cards;
+  a fill (`fill_k`, `fill_amp`) keeps crown-group texture where the clumps have gone under two pixels, fading on its
+  own footprint so it never aliases; the clumps fade on a footprint-aware derivative (`clump_aniso`), so a slope seen
+  at an angle keeps them while they span pixels across. A forest edge's wall shows its darker foot and side-on
+  lighting only once it spans `wall_px_lo`..`wall_px_hi` pixels: far off it no longer draws a dark line round every
+  clearing. Set the strengths to 0 for the look before.
 - Fix: thin-leaved mesh crowns no longer vanish with distance. The filled leaf sheets had their coverage kept per mip
   as well, and on the asian_flora pack's needle pines and bamboo the mesh crowns all but disappeared past ~100 m (the
   mesh covered 0-39 % of a 4x4-supersampled reference at 160-230 m; a bamboo was gone by 230 m) while their cards stayed

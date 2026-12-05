@@ -62,6 +62,30 @@ uniform float pom_gain = 1.05;          // the layer's shading (its slopes, its 
                                         // 3-5% under the flat shell's without it, against the cards' look the owner set
 uniform int pom_steps = 18;
 uniform float pom_reach = 9.0;          // the furthest a ray is followed, in tree spacings
+// THE FAR FIELD'S FIDELITY. Past the clumps the shell drew one mean colour, a
+// velvet blanket over a whole mountainside 5 km off; the clumps went at the LARGER screen derivative, so a slope seen at
+// an angle lost them while they still spanned ~5 pixels across; and a forest edge's wall, a pixel or two tall far off,
+// kept only its dark foot: an ink line round every clearing.
+//   STANDS: a forest seen from afar is patches (stands of one age or kind, lighter and darker, warmer and bluer) at a
+//   scale far above a crown's. Two octaves of world-anchored value noise over `stand_m` move the colour's brightness
+//   by up to +-stand_bright and its warmth by stand_warm; they fade in past the cards (stand_in_m), which carry no
+//   stands of their own, so the handover matches.
+uniform float stand_m = 160.0;
+uniform float stand_bright = 0.4;
+uniform float stand_warm = 0.16;
+uniform float stand_in_m = 1200.0;
+//   THE FILL: where the clumps have faded (under ~2 pixels) and the stands are still far above a pixel, the canopy's
+//   own texture (crown groups and gaps) is gone: a band-limited noise at fill_k clump spacings, +-fill_amp, fills it
+//   while its own period spans pixels (it fades on its own footprint, so it never aliases).
+uniform float fill_k = 1.6;
+uniform float fill_amp = 0.32;
+//   CLUMPS BY FOOTPRINT: clump_aniso blends the derivative the clumps fade on from the larger (0) to the geometric mean
+//   of the two (1): a foreshortened view keeps them as long as they span pixels across.
+uniform float clump_aniso = 0.7;
+//   WALLS BY PIXELS: a wall's darker foot shows only once the wall spans wall_px_lo..hi pixels; under that it is the
+//   canopy's edge, drawn at the mean (the foot's dark is a shadow the eye cannot resolve there).
+uniform float wall_px_lo = 2.0;
+uniform float wall_px_hi = 6.0;
 // Diagnostics (tools; 0 in play), flat emitted colours no natural pixel has: 1 the canopy magenta and the walls red, cut
 // as drawn; 2 the same with no cut at all (the whole mesh: where the shell stands, whatever its cover and the handover).
 uniform int debug_mode = 0;
@@ -124,6 +148,18 @@ vec4 far_crown(vec2 gp) {
 		}
 	}
 	return r;
+}
+
+// Smooth world value noise 0..1 (quintic-faded lattice of far_h12).
+float far_vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+	float a = far_h12(i);
+	float b = far_h12(i + vec2(1.0, 0.0));
+	float c = far_h12(i + vec2(0.0, 1.0));
+	float d = far_h12(i + vec2(1.0, 1.0));
+	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
 
 // A colour from the band's palette row for the pick 0..1 (the cumulative weights in A); the mean when none.
@@ -238,8 +274,12 @@ void fragment() {
 		}
 		vec2 cp = gp / clump_k;
 		vec4 clump = far_crown(cp);
-		float far_w = smoothstep(0.25, 0.5, length(fwidth(gp)));   // 1 where a crown spans under about 2 pixels
-		float clump_w = smoothstep(0.25, 0.5, length(fwidth(cp)));  // and a clump
+		// the footprint the crowns and clumps fade on (clump_aniso: the larger derivative .. the geometric mean)
+		float fp_max = length(fwidth(gp));
+		float fp_geo = sqrt(length(dFdx(gp)) * length(dFdy(gp))) * 1.41421;
+		float fp = mix(fp_max, fp_geo, clump_aniso);
+		float far_w = smoothstep(0.25, 0.5, fp);                     // 1 where a crown spans under about 2 pixels
+		float clump_w = smoothstep(0.25, 0.5, fp / clump_k);         // and a clump
 		float crim = clamp(length(clump.zw) / 0.7, 0.0, 1.0);
 		// the band by the crown's (or clump's) own jittered height: blended, not a ring
 		float hj = cust.z + (far_h12(clump.xy + 7.3) - 0.5) * 2.0 * band_blend_m;
@@ -316,11 +356,36 @@ void fragment() {
 				if (up > 1.0 - wall_rag * (0.4 + 0.6 * far_h12(floor(wpos.xz / spacing) + 3.1))) {
 					discard;
 				}
-				albedo = meanp.rgb * mix(wall_floor, 0.75, up);
+				// the foot's dark only where the wall spans pixels (WALLS BY PIXELS): fwidth(y) is metres per pixel
+				float wall_px = max(spacing * 2.5, 6.0) / max(fwidth(wpos.y), 1e-3);
+				float foot_w = smoothstep(wall_px_lo, wall_px_hi, wall_px);
+				albedo = meanp.rgb * mix(far_shade, mix(wall_floor, 0.75, up), foot_w);
+				// and lit as the canopy's edge (up) where the wall is too thin to show its side: lit side-on by a high
+				// sun it read as a dark line however light its colour
+				nw = normalize(mix(vec3(0.0, 1.0, 0.0), geo, foot_w));
 			} else {
 				vec2 d = mix(crown.zw * dome, clump.zw * clump_dome, far_w) * (1.0 - clump_w * far_w);
 				nw = normalize(geo + vec3(-d.x, 0.0, -d.y));
 			}
+		}
+		// THE FILL (the uniforms' note): where the clumps are gone, while its own period spans pixels
+		if (!pom) {
+			vec2 fq = cp / max(fill_k, 0.1);
+			float ffp = mix(length(fwidth(fq)), sqrt(length(dFdx(fq)) * length(dFdy(fq))) * 1.41421, clump_aniso);
+			float fill_w = clump_w * far_w * (1.0 - smoothstep(0.25, 0.5, ffp));
+			if (fill_w > 0.0) {
+				float fn = far_vnoise(fq + 3.7) * 0.6 + far_vnoise(fq * 2.3 + 11.1) * 0.4;
+				albedo *= 1.0 + (fn - 0.5) * 2.0 * fill_amp * fill_w;
+			}
+		}
+		// STANDS (the uniforms' note): brightness and warmth by patch, faded in past the cards
+		float stand_w = smoothstep(far_cut - fade_m, far_cut + stand_in_m, vdist);
+		if (stand_w > 0.0) {
+			vec2 sp = wpos.xz / max(stand_m, 1.0);
+			float n1 = far_vnoise(sp) * 0.65 + far_vnoise(sp * 2.7 + 17.3) * 0.35;
+			float n2 = far_vnoise(sp * 0.61 + 41.9);
+			albedo *= 1.0 + (n1 - 0.5) * 2.0 * stand_bright * stand_w;
+			albedo = mix(albedo, albedo * vec3(1.07, 1.04, 0.82), clamp((n2 - 0.35) * 1.6, 0.0, 1.0) * stand_warm * 4.0 * stand_w);
 		}
 		NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
 		ALBEDO = debug_mode == 1 ? vec3(0.0) : albedo;
