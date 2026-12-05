@@ -2378,7 +2378,23 @@ const PUMP_REGIONS := 32
 ## Memory the region cache may hold. The cap has to be in BYTES, not regions: a
 ## region is 1 MB at 512² and spacing 2, and 4 MB at 1024² and spacing 1, so one slot
 ## count cannot mean the same thing on both maps.
+##
+## SCALED BY THE MACHINE: RAM / 48, never under PUMP_BUDGET_MB (what every machine had before) nor over
+## PUMP_BUDGET_MAX_MB (pump_budget_mb). A 16 GB machine gets ~341 MB, enough for a 3100 m ring over 1024 m regions of
+## 4 MB (81 of them); at a flat 256 MB that ring had 64 slots and thrashed (a reload is a missed height: dropped trees,
+## see _pump_slots). The slots are still capped at what the ring needs, so a large budget costs nothing unused.
 const PUMP_BUDGET_MB := 256.0
+const PUMP_BUDGET_MAX_MB := 512.0
+
+
+## The region cache's budget in MB for this machine: physical RAM / 48 within PUMP_BUDGET_MB..PUMP_BUDGET_MAX_MB.
+## `physical_bytes` < 0: this machine's (OS.get_memory_info); 0 (unknown): PUMP_BUDGET_MB.
+static func pump_budget_mb(physical_bytes: int = -1) -> float:
+	if physical_bytes < 0:
+		physical_bytes = int(OS.get_memory_info().get("physical", 0))
+	if physical_bytes <= 0:
+		return PUMP_BUDGET_MB
+	return clampf(physical_bytes / 1048576.0 / 48.0, PUMP_BUDGET_MB, PUMP_BUDGET_MAX_MB)
 
 
 ## How many region copies to keep, from the ring that actually needs them.
@@ -2393,13 +2409,14 @@ const PUMP_BUDGET_MB := 256.0
 ## worker, so a region evicted between `_regions_ready` and the snapshot makes every
 ## height lookup over it walk the slow path and return NAN: the point is then dropped
 ## AND the cell is marked done.
-static func _pump_slots(region_size: int, span: float, ring_m: float) -> int:
+## `budget_mb` <= 0: this machine's (pump_budget_mb).
+static func _pump_slots(region_size: int, span: float, ring_m: float, budget_mb: float = -1.0) -> int:
 	if region_size <= 0 or span <= 0.001:
 		return 16
 	var across := int(ceil(2.0 * ring_m / span)) + 2
 	var need := across * across
 	var mb_each := float(region_size) * float(region_size) * 4.0 / 1048576.0
-	var cap := int(PUMP_BUDGET_MB / maxf(mb_each, 0.001))
+	var cap := int((budget_mb if budget_mb > 0.0 else pump_budget_mb()) / maxf(mb_each, 0.001))
 	return clampi(mini(need, cap), 9, maxi(need, 9))
 
 
@@ -2434,8 +2451,8 @@ func _ensure_pump(terrain: Node) -> void:
 		# the confirmation.
 		ForestLog.warn(("[Vegetation] region cache %d slots (%.0f MB budget) is under the "
 			+ "%.0f m ring's %d-region footprint at %.0f m regions; expect reloads. "
-			+ "Raise PUMP_BUDGET_MB or lower billboard_far_m.")
-			% [slots, PUMP_BUDGET_MB, ring, need, span])
+			+ "Raise PUMP_BUDGET_MB / PUMP_BUDGET_MAX_MB or lower billboard_far_m.")
+			% [slots, pump_budget_mb(), ring, need, span])
 	if dd.is_empty() and pump_disk_fallback:
 		ForestLog.warn("[Vegetation] terrain has no data_directory: the forest's far field "
 			+ "stays bound to streamed regions")
