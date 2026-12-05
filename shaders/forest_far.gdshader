@@ -74,11 +74,15 @@ uniform float stand_m = 160.0;
 uniform float stand_bright = 0.4;
 uniform float stand_warm = 0.16;
 uniform float stand_in_m = 1200.0;
-//   THE FILL: where the clumps have faded (under ~2 pixels) and the stands are still far above a pixel, the canopy's
-//   own texture (crown groups and gaps) is gone: a band-limited noise at fill_k clump spacings, +-fill_amp, fills it
+//   THE FILL: where single crowns are under ~2 pixels the canopy's own texture (crown groups and gaps) is carried by
+//   the clumps alone, and past them by nothing: a band-limited noise at fill_k clump spacings, +-fill_amp, adds it
 //   while its own period spans pixels (it fades on its own footprint, so it never aliases).
 uniform float fill_k = 1.6;
 uniform float fill_amp = 0.32;
+//   The fill is RELIEF as well as colour (fill_bump: the noise's slope in the normal), so its light and shade follow the
+//   sun as the cards' crowns do: a low sun rakes it into lit tops and dark gaps, a high one barely shows it. As colour
+//   alone it stayed flat under a golden-hour sun beside cards lit crown by crown.
+uniform float fill_bump = 1.0;
 //   CLUMPS BY FOOTPRINT: clump_aniso blends the derivative the clumps fade on from the larger (0) to the geometric mean
 //   of the two (1): a foreshortened view keeps them as long as they span pixels across.
 uniform float clump_aniso = 0.7;
@@ -160,6 +164,22 @@ float far_vnoise(vec2 p) {
 	float c = far_h12(i + vec2(0.0, 1.0));
 	float d = far_h12(i + vec2(1.0, 1.0));
 	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+// far_vnoise with its gradient: (value, d/dx, d/dy).
+vec3 far_vnoise_d(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+	vec2 du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
+	float a = far_h12(i);
+	float b = far_h12(i + vec2(1.0, 0.0));
+	float c = far_h12(i + vec2(0.0, 1.0));
+	float d = far_h12(i + vec2(1.0, 1.0));
+	float k1 = b - a;
+	float k2 = c - a;
+	float k3 = a - b - c + d;
+	return vec3(a + k1 * u.x + k2 * u.y + k3 * u.x * u.y, du * vec2(k1 + k3 * u.y, k2 + k3 * u.x));
 }
 
 // A colour from the band's palette row for the pick 0..1 (the cumulative weights in A); the mean when none.
@@ -372,10 +392,17 @@ void fragment() {
 		if (!pom) {
 			vec2 fq = cp / max(fill_k, 0.1);
 			float ffp = mix(length(fwidth(fq)), sqrt(length(dFdx(fq)) * length(dFdy(fq))) * 1.41421, clump_aniso);
-			float fill_w = clump_w * far_w * (1.0 - smoothstep(0.25, 0.5, ffp));
+			// wherever single crowns are unresolved (far_w), over the clumps too: at 3-5 km the clumps still span pixels
+			// and their domes alone left the slope flat under a low sun (luma s.d. 3.8 against the cards' 5.7)
+			float fill_w = far_w * (1.0 - smoothstep(0.25, 0.5, ffp));
 			if (fill_w > 0.0) {
-				float fn = far_vnoise(fq + 3.7) * 0.6 + far_vnoise(fq * 2.3 + 11.1) * 0.4;
+				vec3 f1 = far_vnoise_d(fq + 3.7);
+				vec3 f2 = far_vnoise_d(fq * 2.3 + 11.1);
+				float fn = f1.x * 0.6 + f2.x * 0.4;
 				albedo *= 1.0 + (fn - 0.5) * 2.0 * fill_amp * fill_w;
+				// the relief: the noise's slope per fill period, tilting the normal (crown tops up, gaps between)
+				vec2 fg = f1.yz * 0.6 + f2.yz * (0.4 * 2.3);
+				nw = normalize(nw - vec3(fg.x, 0.0, fg.y) * (fill_bump * fill_w * 0.5));
 			}
 		}
 		// STANDS (the uniforms' note): brightness and warmth by patch, faded in past the cards
