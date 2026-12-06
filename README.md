@@ -253,7 +253,9 @@ Trees and bushes come from species packs, edited in the inspector:
 - **`ForestSpecies`:** one species: `id`, `kind` (`tree` or `bush`), `crown` (`broadleaf`, `conifer` or `palm`),
   `trunk_radius` (0: no collider), `mature` / `young`, `alpha_cut`, and its files by path: `mesh` (a scene whose
   `<name>_LOD0..3` nodes are its LOD chain), `foliage_materials`, and the bark and foliage `albedo` / `normal` / `mtao`
-  textures.
+  textures. `foliage_albedo_scale` (linear, 1 = as authored) lifts a pack whose leaves are authored darker than leaves
+  are (green leaves reflect ~0.10-0.12, needles ~0.06-0.08 as luminance albedo); the mesh, the impostor and the picture
+  all take it, and a change rebuilds the species.
 - **`ForestSpeciesPack`:** a `name`, `credits` and its `species`.
 - **`ForestPackSet`:** the packs a pack addon ships.
 

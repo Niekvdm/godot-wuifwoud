@@ -1180,6 +1180,12 @@ static func _species_materials(mesh_name: String) -> Array:
 ##
 ## `leaf`: the foliage surfaces' sheet; null takes the species' filled leaf sheet from its pack's build (leaf_at), or
 ## its source texture when the build made none (ForestLeafSheet says why the filled one).
+## A linear albedo gain as the colour a `source_color` uniform must be given to receive it (the renderer converts such
+## colours from sRGB to linear: Color(1.5) would arrive as x2.6).
+static func albedo_gain_colour(k: float) -> Color:
+	return Color(k, k, k).linear_to_srgb()
+
+
 static func _dress(sp, mesh: ArrayMesh, p: Dictionary, live: bool, leaf: Texture2D = null) -> void:
 	var name := String(sp.id) if sp != null else String(mesh.resource_name)
 	var foliage_list: PackedInt32Array = p["foliage"]
@@ -1208,7 +1214,10 @@ static func _dress(sp, mesh: ArrayMesh, p: Dictionary, live: bool, leaf: Texture
 			sm.set_shader_parameter("mtao_tex", mtao)
 		sm.set_shader_parameter("has_normal", nrm != null)
 		sm.set_shader_parameter("has_mtao", mtao != null)
-		sm.set_shader_parameter("albedo", Color.WHITE)
+		# The species' foliage calibration (ForestSpecies.foliage_albedo_scale, linear light). `albedo` is a source_color
+		# uniform, which the renderer turns from sRGB to linear: the gain goes in sRGB-encoded so it arrives as given.
+		sm.set_shader_parameter("albedo", albedo_gain_colour(
+				float(sp.foliage_albedo_scale) if foliage and sp != null and "foliage_albedo_scale" in sp else 1.0))
 		sm.set_shader_parameter("roughness", 0.92)
 		sm.set_shader_parameter("alpha_cut", (float(sp.alpha_cut) if sp != null else _ALPHA_CUT) if foliage else 0.0)
 		sm.set_shader_parameter("backlight_col",

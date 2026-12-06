@@ -51,6 +51,11 @@ const DEFAULT_ALPHA_CUT := 0.5
 @export_file("*.png", "*.jpg", "*.jpeg", "*.tga", "*.webp", "*.exr", "*.dds", "*.ktx") var foliage_normal := ""
 ## Metallic, AO and gloss packed: the forest's mtao map.
 @export_file("*.png", "*.jpg", "*.jpeg", "*.tga", "*.webp", "*.exr", "*.dds", "*.ktx") var foliage_mtao := ""
+## Multiplies the foliage's albedo, in linear light (1: the texture as authored). For a pack whose leaves are authored
+## darker than leaves are: green leaves reflect about 0.10-0.12 of the light (luminance), needles and dark evergreens
+## 0.06-0.08, and leaf textures with shading baked in often read well under that, which renders their shaded side
+## near-black. Read by the mesh material, the impostor bake and the picture alike, so a change rebuilds the species.
+@export_range(0.25, 4.0, 0.01) var foliage_albedo_scale := 1.0
 
 
 ## A path as stored (res://, or the uid:// the inspector writes) as a res:// path; "" for a uid nothing has.
@@ -93,12 +98,21 @@ static func gltf_buffers(path: String) -> PackedStringArray:
 ## each file's import settings: an MD5 of the [params] of its .import ("" without one), not of its remap, which moves
 ## with the platform and the engine, and, when those settings name an import script, of that script's source and the
 ## scripts it extends by path (a changed post-import changes the mesh without touching the file or its settings).
+## The fields the preparation and the bake read. foliage_albedo_scale only when it is not 1, so a species built before it
+## existed (or left at 1) keeps its settings MD5 and is not rebuilt for nothing.
+func _settings_record() -> Dictionary:
+	var rec := {"foliage_materials": Array(foliage_materials), "alpha_cut": alpha_cut}
+	if not is_equal_approx(foliage_albedo_scale, 1.0):
+		rec["foliage_albedo_scale"] = snappedf(foliage_albedo_scale, 0.001)
+	return rec
+
+
 func build_inputs() -> Dictionary:
 	var imports := {}
 	for f in files():
 		imports[f] = import_digest(f)
 	return {
-		"settings": JSON.stringify({"foliage_materials": Array(foliage_materials), "alpha_cut": alpha_cut}, "", true).md5_text(),
+		"settings": JSON.stringify(_settings_record(), "", true).md5_text(),
 		"roles": roles_digest(),
 		"imports": imports,
 	}

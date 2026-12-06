@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `ForestSpecies.foliage_albedo_scale` (Foliage group, linear light, 1 by default): a gain on the foliage's albedo for
+  packs that author their leaves darker than leaves are, which renders their shaded side near-black. The material
+  builder sets it on the foliage's `albedo` (sRGB-encoded, `ForestAssets.albedo_gain_colour`, so the renderer's
+  `source_color` conversion lands it as given), so the mesh, the impostor bake and the picture all take it; a value other
+  than 1 enters the build settings and rebuilds the species, 1 keeps the settings of a species built before it.
 - The forest is no longer solid to a dynamic GI (SDFGI / HDDAGI). Every Godot instance starts in GI_MODE_STATIC,
   which the GI voxelizes as solid: crowns of leaf cards became blocks that walled the sky off, and the shade under and
   inside them went near-black (shaded foliage at about a third of its brightness with the GI off). Mesh trees are now
