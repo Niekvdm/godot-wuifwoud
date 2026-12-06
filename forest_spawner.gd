@@ -157,6 +157,16 @@ const GROUP := &"wuifwoud_forest"
 ## Whether trees cast shadows: a casting tree draws again in every shadow cascade.
 @export var tree_shadows: bool = true
 
+# THE FOREST IS NOT SOLID TO THE GI. A dynamic GI (SDFGI / HDDAGI) voxelizes every instance in GI_MODE_STATIC, the
+# default, as solid: a crown of leaf cards becomes a block that walls the sky off from everything under and around
+# it, and every leaf facing away from the sun goes near-black (shaded foliage measured at a third
+# of its GI-off brightness). A real crown is porous. So trees are GI_MODE_DYNAMIC: still lit by the GI (opaque
+# surfaces read its buffers whatever their mode, transparent ones need a GI flag), never voxelized. Their sun
+# shadows are the shadow maps' and stay. Impostor cards, clutter and the far shell are never voxelized.
+## Whether mesh trees are solid geometry to a dynamic GI (SDFGI / HDDAGI). Off: trees are lit by the GI but do not
+## occlude it (a crown is porous; voxelized it is a solid block and the shade under and inside it goes black).
+@export var trees_in_gi: bool = false
+
 # Only chunks whose AABB comes within this of the camera cast shadows. A caster
 # farther out than the cascade reach plus the longest shadow a tree throws cannot
 # land in the rendered volume, so this changes nothing on screen until the ring is
@@ -2738,6 +2748,7 @@ func rebuild_for_quality() -> void:
 		_indirect.lod_bias = tree_lod_bias
 		_indirect.shadow_ring_m = tree_shadow_ring_m
 		_indirect.shadows_enabled = tree_shadows
+		_indirect.trees_in_gi = trees_in_gi
 	# Far enough that the streamer cannot mistake this for "nothing moved".
 	_stream_at = Vector2(1e18, 1e18)
 	_stream_dirty = true
@@ -2757,6 +2768,7 @@ func _ensure_indirect() -> void:
 	ind.lod_bias = tree_lod_bias
 	ind.shadow_ring_m = tree_shadow_ring_m
 	ind.shadows_enabled = tree_shadows
+	ind.trees_in_gi = trees_in_gi
 	ind.lod_jitter = lod_jitter
 	ind.cut_of = _species_cut_m
 	ind.card_near_m = maxf(tree_visibility_m - _BILLBOARD_OVERLAP, 0.0)
@@ -2996,6 +3008,7 @@ func _add_tree_mmi(ck: Vector2i, mesh_name: String, mm: MultiMesh, chunk: Dictio
 	mmi.lod_bias = tree_lod_bias
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON \
 		if (not is_bush and _chunk_casts(ck, _stream_at)) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.gi_mode = GeometryInstance3D.GI_MODE_STATIC if trees_in_gi else GeometryInstance3D.GI_MODE_DYNAMIC
 	add_child(mmi)
 	(chunk["nodes"] as Array).append(mmi)
 
@@ -3155,6 +3168,8 @@ func _flush_card_slot(bc: Vector2i, mesh_name: String) -> void:
 		mmi = MultiMeshInstance3D.new()
 		mmi.name = "%sBB_%d_%d_%s" % [_NAME_PREFIX, bc.x, bc.y, mesh_name]
 		mmi.material_override = bb["mat"]
+		# An impostor card is never solid to the GI (see trees_in_gi).
+		mmi.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
 		# Centre + half-diagonal, as for the mesh chunks: the shader has
 		# dissolved every card by `far_cut` = billboard_far_m, so past this the
 		# cell is empty quads. The margin is hysteresis, not a fade.
@@ -3563,6 +3578,8 @@ func _refresh_clutter(at: Vector2, terrain) -> void:
 			mmi.name = "Clutter_%s" % mesh_name
 			mmi.multimesh = mm
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			# Clutter is never solid to the GI (see trees_in_gi).
+			mmi.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
 			add_child(mmi)
 			_clutter_nodes[mesh_name] = mmi
 		var mm2: MultiMesh = mmi.multimesh

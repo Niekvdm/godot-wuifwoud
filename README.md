@@ -63,6 +63,10 @@ The `ForestSpawner` node's settings are grouped in the inspector (Forest, Trees,
 cards, Far forest, Roads, Wind and vehicles, Ground clutter, Streaming, Performance); each tooltip gives the unit and
 what 0 means.
 
+**Dynamic GI.** With SDFGI / HDDAGI on, the forest is lit by the GI but does not occlude it: mesh trees are
+`GI_MODE_DYNAMIC`, impostor cards, clutter and the far shell are never voxelized. A crown of leaf cards voxelized as solid
+walls the sky off and blackens the shade under and inside it. `trees_in_gi` (Trees) makes mesh trees solid again.
+
 ## Forest maps
 
 One RGBA8 image per Terrain3D region, named like the region's file (`terrain3d_00-01.res`):

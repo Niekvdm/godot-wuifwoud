@@ -798,6 +798,8 @@ func _finish_build(job: Dictionary, mesh: ArrayMesh) -> void:
 		mi = MeshInstance3D.new()
 		mi.name = "%s%d_%d" % [NAME_PREFIX, c.x, c.y]
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# The canopy shell stands in for a forest seen from afar: never solid to a dynamic GI (ForestSpawner.trees_in_gi).
+		mi.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
 		add_child(mi)
 		cell["node"] = mi
 	mi.mesh = mesh

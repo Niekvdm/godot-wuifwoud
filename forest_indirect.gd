@@ -126,6 +126,8 @@ var shadow_ring_m: float = 200.0
 var lod_jitter: float = 0.0
 ## Shadows off silences every species (the spawner's tree_shadows).
 var shadows_enabled: bool = true
+## Mesh species solid to a dynamic GI (the spawner's trees_in_gi). Read when a species is built.
+var trees_in_gi: bool = false
 ## mesh name -> cut distance in metres. The spawner owns the policy (species size, tree
 ## vs bush); this only needs the answer.
 var cut_of: Callable = Callable()
@@ -337,7 +339,7 @@ func _species(mesh_name: String, tier: int) -> Dictionary:
 		"radius": ForestAssets.species_radius(mesh_name),
 		"cast_mask": cast_mask,
 		"colors": false,
-		"gi": true,
+		"gi": trees_in_gi,
 		"material": RID(),
 		"thin_start": 0.0,
 		"thin_max": 0.0,
@@ -932,9 +934,13 @@ func _rt_species(rd: RenderingDevice, d: Dictionary) -> Dictionary:
 		# for a contribution the mesh trees in the same place already make. The
 		# per-chunk path gets this for free: a 1024 m cell that a cascade does not touch
 		# is simply not in it.
-		if not bool(d.get("gi", true)):
+		# Not solid to the GI unless asked (ForestSpawner.trees_in_gi): out of the voxels (USE_BAKED_LIGHT, which a raw
+		# instance starts with), still lit by it (USE_DYNAMIC_GI: what GI_MODE_DYNAMIC sets on a node).
+		if not bool(d.get("gi", false)):
 			RenderingServer.instance_geometry_set_flag(inst,
 				RenderingServer.INSTANCE_FLAG_USE_BAKED_LIGHT, false)
+			RenderingServer.instance_geometry_set_flag(inst,
+				RenderingServer.INSTANCE_FLAG_USE_DYNAMIC_GI, true)
 		(g["mm"] as Array).append(mm)
 		(g["inst"] as Array).append(inst)
 		var db: RID = RenderingServer.multimesh_get_buffer_rd_rid(mm)

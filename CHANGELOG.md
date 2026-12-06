@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The forest is no longer solid to a dynamic GI (SDFGI / HDDAGI). Every Godot instance starts in GI_MODE_STATIC,
+  which the GI voxelizes as solid: crowns of leaf cards became blocks that walled the sky off, and the shade under and
+  inside them went near-black (shaded foliage at about a third of its brightness with the GI off). Mesh trees are now
+  GI_MODE_DYNAMIC, lit by the GI but not occluding it (`trees_in_gi`, Trees group, off by default: on for the old
+  behaviour); impostor cards, ground clutter and the far shell are never voxelized. The GPU path's mesh species follow
+  `trees_in_gi` (its instances get USE_DYNAMIC_GI, so transparent surfaces keep their GI). Sun shadows are unchanged.
 - The far forest is lighter on its ridges and darker in its gullies (`relief`, `relief_gain`). Each cell gets a small
   relief texture, made on the worker from the ground samples it is built from: the ground's height against its ~250 m
   surroundings, the window's one-region margin keeping it continuous across cells (9 ms of worker time a cell).
