@@ -12,6 +12,16 @@ extends RefCounted
 static var sink: Callable = Callable()
 
 
+## Whether a debug line would be kept: Callable() -> bool, set by a project whose logger can say (unset: yes). Work
+## done only to write a debug line (a diagnostic walking the forest's nodes) asks debug_on() first.
+static var debug_query: Callable = Callable()
+
+
+## Whether a debug line would be kept (debug_query; unset, true).
+static func debug_on() -> bool:
+	return not debug_query.is_valid() or bool(debug_query.call())
+
+
 ## A debug line.
 static func debug(msg: String) -> void:
 	_emit(&"debug", msg)

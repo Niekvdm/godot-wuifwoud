@@ -2160,10 +2160,15 @@ func _resolve_pending() -> void:
 			_fill_scatter_us / 1e6, _fill_place_us / 1e6, _fill_commit_us / 1e3,
 			_fill_commit_ticks, _fill_species_us / 1e3, _fill_flush_us / 1e3,
 			_fill_starved_ticks, commit_budget_ms])
-		_log_drawable_split()
-		_log_bush_cuts()
-		_log_pump_stats()
-		_log_maps_stats()
+		# (diagnostics, only when the line would be kept: _log_drawable_split walks every MultiMesh of the forest, ~15 ms
+		# on the main thread, and ran at every settle while driving: the first fill's split is the one wanted)
+		if ForestLog.debug_on():
+			if not _split_logged:
+				_split_logged = true
+				_log_drawable_split()
+			_log_bush_cuts()
+			_log_pump_stats()
+			_log_maps_stats()
 	_box_until_us = 0
 	_ft_end()
 
@@ -2281,6 +2286,9 @@ func _log_bush_cuts() -> void:
 ## SPECIES POOL is a performance number, not only an art one. A band with eight bush
 ## species costs eight drawables in every chunk it touches, whether or not eight kinds
 ## of bush are distinguishable at 40 m.
+var _split_logged := false
+
+
 func _log_drawable_split() -> void:
 	var by_kind := {"mesh_tree": 0, "mesh_bush": 0, "card": 0}
 	var per_species := {}
