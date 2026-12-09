@@ -2949,7 +2949,11 @@ func _update_card_density(at: Vector2) -> void:
 		var keep := 1.0 - card_thin_max * t
 		# Never zero: a cell that draws nothing is a hole in the treeline, and the
 		# node's own visibility range is what should end the cell, not this.
-		mm.visible_instance_count = maxi(int(float(mm.instance_count) * keep), 1)
+		# (each written only when it changes: the renderer is told of every write)
+		var vis := maxi(int(float(mm.instance_count) * keep), 1)
+		if mm.visible_instance_count == vis:
+			continue
+		mm.visible_instance_count = vis
 		# The share this CELL actually draws, for the survivors' growth: the shader's
 		# own distance formula would read each card's distance, not the cell's.
 		(mmi as MultiMeshInstance3D).set_instance_shader_parameter("card_keep",
@@ -2967,7 +2971,11 @@ func _chunk_casts(ck: Vector2i, at: Vector2) -> bool:
 
 
 ## Re-apply the casting ring to every landed mesh chunk. Runs on the stream tick
-## (every 64 m of travel), a flag write per MMI: cheap against the pass it saves.
+## (every 64 m of travel). ONLY WHERE IT CHANGES: an assignment of the same setting is
+## not free in the renderer, it rebuilds the instance's surface caches and asks for its
+## pipelines again (Godot marks the geometry instance dirty whatever the value): every
+## MMI written each tick was 1000-2000 instances at once, a render-thread stall of up to
+## 25 ms every 64 m of a drive.
 func _update_shadow_ring(at: Vector2) -> void:
 	# Under the GPU path the shadow ring IS a band boundary (VegetationIndirect
 	# .plan_bins), so casting follows the camera per instance and there is nothing here
@@ -2987,7 +2995,10 @@ func _update_shadow_ring(at: Vector2) -> void:
 			# Bushes never cast (see _add_tree_mmi); they are never switched on.
 			if ForestAssets.is_bush_mesh(String(mmi.get_meta(&"species", ""))):
 				continue
-			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casts 				else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var want := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casts \
+				else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if mmi.cast_shadow != want:
+				mmi.cast_shadow = want
 
 
 ## One species' MultiMeshInstance for a mesh chunk: ranges, fade, shadows, parent.

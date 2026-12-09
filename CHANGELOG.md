@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The per-chunk path's stream tick writes a mesh chunk's shadow casting, and an impostor cell's thinning, only where
+  they change. Godot marks a geometry instance dirty on any such write, same value or not: it rebuilds the instance's
+  surface caches and asks for its pipelines again on the render thread. Writing every tree MultiMesh each tick (every
+  64 m of travel) was 1000-2000 instances at once and a render-thread stall of up to 25 ms; now 50-130, about 2 ms.
 - `ForestMaps.pixel_at` keeps the last four maps it read from their files. Once the ring had released the maps near the
   camera, a caller asking about the ground around it (a game's ambience: nine points a second) read a region's map file
   for every point, about 1.3 ms each on the caller's thread. A save or an import that rewrites a map, and `configure`,
