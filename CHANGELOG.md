@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `ForestMaps.pixel_at` keeps the last four maps it read from their files. Once the ring had released the maps near the
+  camera, a caller asking about the ground around it (a game's ambience: nine points a second) read a region's map file
+  for every point, about 1.3 ms each on the caller's thread. A save or an import that rewrites a map, and `configure`,
+  drop the kept ones.
 - `ForestSpecies.foliage_albedo_scale` (Foliage group, linear light, 1 by default): a gain on the foliage's albedo for
   packs that author their leaves darker than leaves are, which renders their shaded side near-black. The material
   builder sets it on the foliage's `albedo` (sRGB-encoded, `ForestAssets.albedo_gain_colour`, so the renderer's

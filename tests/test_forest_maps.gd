@@ -233,6 +233,15 @@ static func run() -> Dictionary:
 	_chk(r, "pixel_at reads a map that is not held from its file (%s)" % str(mr.pixel_at(257.0, 1.0)),
 		not mr.is_held(Vector2i(2, 0)) and Array(mr.pixel_at(257.0, 1.0)) == [1, 255, 128, 255]
 		and not mr.is_held(Vector2i(2, 0)))
+	var peeked: int = mr._peeked.size()                            # the file is read once, then kept (PEEK_KEEP)
+	var redo := Image.create_empty(128, 128, false, Image.FORMAT_RGBA8)
+	redo.fill(Color8(3, 255, 128, 255))
+	MapsRes.save_map(redo, p2)
+	var stale := Array(mr.pixel_at(257.0, 1.0))
+	mr.after_import({"written": [Vector2i(2, 0)]})
+	var fresh := Array(mr.pixel_at(257.0, 1.0))
+	_chk(r, "pixel_at keeps the map it read; an import that rewrote it is read again (%d %s %s)" % [peeked, str(stale),
+		str(fresh)], peeked == 1 and stale == [1, 255, 128, 255] and fresh == [3, 255, 128, 255])
 	var mn = MapsRes.new()
 	mn.configure(64, 1.0, "")                                      # no maps directory: nowhere to save
 	mn.editing = true

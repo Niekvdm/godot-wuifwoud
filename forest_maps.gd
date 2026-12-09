@@ -36,6 +36,10 @@ const NONE_PX := [0, 255, 128, 0]
 ## The resource id every map is saved with: a saved image otherwise embeds a random one, so the same map
 ## written twice, or at another path, would differ byte for byte.
 const SCENE_ID := "forest_map"
+## How many maps pixel_at keeps after reading them from their files (the regions it was last asked about that are not
+## held). A game asking each second about the ground around the camera (the ambience: nine points) read the map file
+## for every point once the ring had released the maps near the camera: ~1.3 ms a read, a 12 ms frame each second.
+const PEEK_KEEP := 4
 ## The forest's log, through its sink.
 const ForestLogRes := preload("res://addons/wuifwoud/forest_log.gd")
 ## The region height pump (region file names).
@@ -77,6 +81,7 @@ var region_exists := Callable()
 ## The scene the forest is saved in: the unsaved prompt asks per scene.
 var scene_path := ""
 var _images := {}          # Vector2i -> Image: the editable maps (editing); held, never released
+var _peeked := {}          # Vector2i -> Image: maps pixel_at read from their files, the last PEEK_KEEP, oldest first
 var _dirty := {}           # Vector2i -> true: changed since the last save
 static var _unsaved: Array = []   # WeakRef of every instance with unsaved changes
 ## Moves on every import that rewrote this folder; a stroke recorded before it no longer undoes.
@@ -96,6 +101,7 @@ func configure(p_region_size: int, p_vertex_spacing: float, p_directory: String)
 	vertex_spacing = p_vertex_spacing
 	directory = p_directory
 	_largest_w = 0
+	_peeked.clear()
 	errors.clear()
 	_files.clear()
 	_scanned = false
@@ -375,16 +381,14 @@ func world_rect(loc: Vector2i, rect: Rect2i) -> Rect2:
 
 
 ## The texel at world (x, z) as [R, G, B, A]: the edited map's when there is one, else the held map's, else the file's
-## (read now, on this thread, and not kept: the ring releases the maps near the camera once it has filled); [] where
-## there is no map.
+## (read on this thread the first time, then one of the last PEEK_KEEP read: the ring releases the maps near the
+## camera once it has filled); [] where there is no map.
 func pixel_at(x: float, z: float) -> PackedInt32Array:
 	var loc := location_of(x, z)
 	var rm := region_m()
 	var img: Image = _images.get(loc)
 	if img == null and not _held.has(loc):
-		_scan()
-		if _files.has(loc) and not _bad.has(loc):
-			img = ResourceLoader.load(_files[loc], "", ResourceLoader.CACHE_MODE_IGNORE) as Image
+		img = _peek(loc)
 	if img != null:
 		var w := img.get_width()
 		var tm := rm / float(w)
@@ -399,6 +403,26 @@ func pixel_at(x: float, z: float) -> PackedInt32Array:
 		var d: PackedByteArray = _held[loc]["data"]
 		return PackedInt32Array([d[i], d[i + 1], d[i + 2], d[i + 3]])
 	return PackedInt32Array()
+
+
+## The map file of `loc` read for pixel_at, kept among the last PEEK_KEEP; null when it has none (or its checks refused
+## it, or it cannot be read).
+func _peek(loc: Vector2i) -> Image:
+	if _bad.has(loc):
+		return null
+	var img: Image = _peeked.get(loc)
+	if img != null:
+		return img
+	_scan()
+	if not _files.has(loc):
+		return null
+	img = ResourceLoader.load(_files[loc], "", ResourceLoader.CACHE_MODE_IGNORE) as Image
+	if img == null:
+		return null
+	if _peeked.size() >= PEEK_KEEP:
+		_peeked.erase(_peeked.keys()[0])
+	_peeked[loc] = img
+	return img
 
 
 ## Mark the map of `loc` as changed since its file was written.
@@ -464,6 +488,7 @@ func save_dirty() -> Dictionary:
 		if e == OK:
 			_dirty.erase(loc)
 			_files[loc] = p
+			_peeked.erase(loc)
 		else:
 			ForestLogRes.error("[Wuifwoud] the forest map of region %s was not saved to %s (%s)" % [str(loc), p,
 				error_string(e)])
@@ -493,6 +518,7 @@ func after_import(report: Dictionary) -> void:
 			_bad.erase(loc)
 			unreadable.erase(loc)
 	_files.clear()
+	_peeked.clear()
 	_scanned = false
 	generation += 1
 	unsaved_maps()                   # prunes this instance when it is clean
