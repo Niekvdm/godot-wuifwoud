@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The stream tick's ring work (the shadow ring and the impostor cells' thinning) is spread over frames: the tick
+  queues the chunks and card nodes with the position it saw, and each frame takes 64 chunks and 256 cards. Applied
+  to the whole ring in one frame it was 4-5 ms and 3-4 ms of the worst frames at speed. A tree node keeps its bush
+  flag (`wf_bush`), so the shadow ring no longer looks its species up per node.
 - The stream tick's shadow ring walks only the mesh chunks whose casting changed (or that gained nodes): it classified
   every species MultiMesh of the ring on every tick, about 5,700 species lookups and 10 ms a tick at 120 m/s. The
   impostor cells' thinning parses each cell's centre from its key once instead of every tick (about 2 ms a tick).

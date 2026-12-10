@@ -1469,8 +1469,7 @@ func _stream_tick() -> void:
 	_stream_at = at
 	_stream_dirty = false
 	_stream_ring(at, _chunks, chunk_size, mesh_ring_m, false)
-	_update_shadow_ring(at)
-	_update_card_density(at)
+	_ring_slice_start(at)
 	if billboard_far_m > tree_visibility_m:
 		_stream_ring(at, _bb_cells, billboard_chunk_m, card_ring_m(), true)
 
@@ -2069,6 +2068,7 @@ func _resolve_pending() -> void:
 		return
 	_ft_begin(&"stream")
 	_stream_tick()
+	_ring_slice_step()
 	_admit_pending()
 	_ft_end()
 	_ft_begin(&"scatter")
@@ -2929,40 +2929,45 @@ func _update_card_density(at: Vector2) -> void:
 	if (_indirect != null and indirect_cards) or card_thin_max <= 0.0:
 		return
 	for key in _bb_nodes:
-		var mmi = _bb_nodes[key]
-		if not is_instance_valid(mmi):
-			continue
-		var mm: MultiMesh = (mmi as MultiMeshInstance3D).multimesh
-		if mm == null or mm.instance_count <= 0:
-			continue
-		# THE CELL COORD COMES FROM THE KEY, NOT FROM THE NODE. Every one of these
-		# nodes sits at the spawner's origin (the instances carry world positions in
-		# the MultiMesh buffer), so `global_position` is (0,0,0) for all of them and
-		# every cell would be handed the distance from the camera to the world origin.
-		# Uniform thinning of the whole island, including the cell under your feet.
-		var c: Variant = _bb_key_centre.get(key)
-		if c == null:
-			var parts: PackedStringArray = String(key).split("/")[0].split("_")
-			if parts.size() < 2:
-				continue
-			c = Vector2((float(parts[0].to_int()) + 0.5) * billboard_chunk_m,
-				(float(parts[1].to_int()) + 0.5) * billboard_chunk_m)
-			_bb_key_centre[key] = c   # parsed once per key (the split per key per tick: ~2 ms a stream tick)
-		var d := _cell_near_dist(at, c, billboard_chunk_m)
-		var t := clampf((d - card_thin_start_m)
-			/ maxf(billboard_far_m - card_thin_start_m, 1.0), 0.0, 1.0)
-		var keep := 1.0 - card_thin_max * t
-		# Never zero: a cell that draws nothing is a hole in the treeline, and the
-		# node's own visibility range is what should end the cell, not this.
-		# (each written only when it changes: the renderer is told of every write)
-		var vis := maxi(int(float(mm.instance_count) * keep), 1)
-		if mm.visible_instance_count == vis:
-			continue
-		mm.visible_instance_count = vis
-		# The share this CELL actually draws, for the survivors' growth: the shader's
-		# own distance formula would read each card's distance, not the cell's.
-		(mmi as MultiMeshInstance3D).set_instance_shader_parameter("card_keep",
-			float(mm.visible_instance_count) / float(mm.instance_count))
+		_card_node(key, at)
+
+
+## One impostor cell's thinning from `at`.
+func _card_node(key, at: Vector2) -> void:
+	var mmi = _bb_nodes[key]
+	if not is_instance_valid(mmi):
+		return
+	var mm: MultiMesh = (mmi as MultiMeshInstance3D).multimesh
+	if mm == null or mm.instance_count <= 0:
+		return
+	# THE CELL COORD COMES FROM THE KEY, NOT FROM THE NODE. Every one of these
+	# nodes sits at the spawner's origin (the instances carry world positions in
+	# the MultiMesh buffer), so `global_position` is (0,0,0) for all of them and
+	# every cell would be handed the distance from the camera to the world origin.
+	# Uniform thinning of the whole island, including the cell under your feet.
+	var c: Variant = _bb_key_centre.get(key)
+	if c == null:
+		var parts: PackedStringArray = String(key).split("/")[0].split("_")
+		if parts.size() < 2:
+			return
+		c = Vector2((float(parts[0].to_int()) + 0.5) * billboard_chunk_m,
+			(float(parts[1].to_int()) + 0.5) * billboard_chunk_m)
+		_bb_key_centre[key] = c   # parsed once per key (the split per key per tick: ~2 ms a stream tick)
+	var d := _cell_near_dist(at, c, billboard_chunk_m)
+	var t := clampf((d - card_thin_start_m)
+		/ maxf(billboard_far_m - card_thin_start_m, 1.0), 0.0, 1.0)
+	var keep := 1.0 - card_thin_max * t
+	# Never zero: a cell that draws nothing is a hole in the treeline, and the
+	# node's own visibility range is what should end the cell, not this.
+	# (each written only when it changes: the renderer is told of every write)
+	var vis := maxi(int(float(mm.instance_count) * keep), 1)
+	if mm.visible_instance_count == vis:
+		return
+	mm.visible_instance_count = vis
+	# The share this CELL actually draws, for the survivors' growth: the shader's
+	# own distance formula would read each card's distance, not the cell's.
+	(mmi as MultiMeshInstance3D).set_instance_shader_parameter("card_keep",
+		float(mm.visible_instance_count) / float(mm.instance_count))
 
 
 ## Does a mesh chunk cast shadows from where the camera stands? See tree_shadow_ring_m.
@@ -2988,29 +2993,68 @@ func _update_shadow_ring(at: Vector2) -> void:
 	if _indirect != null:
 		return
 	for ck in _chunks:
-		var chunk: Dictionary = _chunks[ck]
-		var nodes: Array = chunk.get("nodes", [])
-		if nodes.is_empty():
+		_shadow_chunk(ck, _chunks[ck], at)
+
+
+## One chunk of the shadow ring: its nodes switched when its answer changed (or it gained nodes).
+func _shadow_chunk(ck: Vector2i, chunk: Dictionary, at: Vector2) -> void:
+	var nodes: Array = chunk.get("nodes", [])
+	if nodes.is_empty():
+		return
+	var casts := _chunk_casts(ck, at)
+	# Only a chunk whose casting changed (or that gained nodes) is walked: the whole ring classified every
+	# species node on every stream tick (~5,700 lookups, ~10 ms a tick at 120 m/s). A node is created casting
+	# as _chunk_casts says (_add_tree_mmi), so a chunk that keeps its answer needs nothing.
+	if chunk.get("casts_applied", null) == casts and int(chunk.get("casts_n", -1)) == nodes.size():
+		return
+	chunk["casts_applied"] = casts
+	chunk["casts_n"] = nodes.size()
+	var want := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casts \
+		else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for n in nodes:
+		if not is_instance_valid(n):
 			continue
-		var casts := _chunk_casts(ck, at)
-		# Only a chunk whose casting changed (or that gained nodes) is walked: the whole ring classified every
-		# species node on every stream tick (~5,700 lookups, ~10 ms a tick at 120 m/s). A node is created casting
-		# as _chunk_casts says (_add_tree_mmi), so a chunk that keeps its answer needs nothing.
-		if chunk.get("casts_applied", null) == casts and int(chunk.get("casts_n", -1)) == nodes.size():
+		var mmi := n as MultiMeshInstance3D
+		# Bushes never cast (see _add_tree_mmi); they are never switched on.
+		if bool(mmi.get_meta(&"wf_bush", false)) if mmi.has_meta(&"wf_bush") \
+				else ForestAssets.is_bush_mesh(String(mmi.get_meta(&"species", ""))):
 			continue
-		chunk["casts_applied"] = casts
-		chunk["casts_n"] = nodes.size()
-		for n in nodes:
-			if not is_instance_valid(n):
-				continue
-			var mmi := n as MultiMeshInstance3D
-			# Bushes never cast (see _add_tree_mmi); they are never switched on.
-			if ForestAssets.is_bush_mesh(String(mmi.get_meta(&"species", ""))):
-				continue
-			var want := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casts \
-				else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			if mmi.cast_shadow != want:
-				mmi.cast_shadow = want
+		if mmi.cast_shadow != want:
+			mmi.cast_shadow = want
+
+
+## THE STREAM TICK'S RING WORK, SPREAD OVER FRAMES. Every _STREAM_MOVE_M the shadow ring and the impostor cells'
+## thinning were re-applied to the whole ring in that frame: 4-5 ms and 3-4 ms of the tick's worst frames at
+## 120 m/s on a laptop's balanced profile (a tick every 2 s at driving speed). The tick now queues the chunks and
+## the card nodes with the position it saw; each frame takes _SLICE_CHUNKS and _SLICE_CARDS of them. A casting
+## switch at the ring or a far cell's thinning lands a few frames late, which nothing shows. A newer tick
+## restarts the queues from its own position. (_update_shadow_ring / _update_card_density stay whole: tests.)
+const _SLICE_CHUNKS := 64
+const _SLICE_CARDS := 256
+var _slice_at := Vector2.ZERO
+var _slice_chunks: Array = []
+var _slice_cards: Array = []
+
+
+func _ring_slice_start(at: Vector2) -> void:
+	_slice_at = at
+	_slice_chunks = _chunks.keys() if _indirect == null else []
+	_slice_cards = [] if (_indirect != null and indirect_cards) or card_thin_max <= 0.0 else _bb_nodes.keys()
+
+
+func _ring_slice_step() -> void:
+	var n := 0
+	while not _slice_chunks.is_empty() and n < _SLICE_CHUNKS:
+		var ck = _slice_chunks.pop_back()
+		n += 1
+		if _chunks.has(ck):
+			_shadow_chunk(ck, _chunks[ck], _slice_at)
+	n = 0
+	while not _slice_cards.is_empty() and n < _SLICE_CARDS:
+		var key = _slice_cards.pop_back()
+		n += 1
+		if _bb_nodes.has(key):
+			_card_node(key, _slice_at)
 
 
 ## One species' MultiMeshInstance for a mesh chunk: ranges, fade, shadows, parent.
@@ -3021,6 +3065,7 @@ func _add_tree_mmi(ck: Vector2i, mesh_name: String, mm: MultiMesh, chunk: Dictio
 	mmi.set_meta(&"species", mesh_name)
 	mmi.multimesh = mm
 	var is_bush := ForestAssets.is_bush_mesh(mesh_name)
+	mmi.set_meta(&"wf_bush", is_bush)   # (the shadow ring reads it: a species lookup per node per tick was its cost)
 	# THE NODE RANGE IS A GATE, NOT THE FADE. The shader dithers each tree out over
 	# [out0, out1] (ForestAssets.handover_band, pushed by push_lod_params), measured
 	# from the INSTANCE; the node range is measured to the AABB CENTRE, so it is that
