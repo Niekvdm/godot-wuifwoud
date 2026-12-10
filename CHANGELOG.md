@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The stream tick's shadow ring walks only the mesh chunks whose casting changed (or that gained nodes): it classified
+  every species MultiMesh of the ring on every tick, about 5,700 species lookups and 10 ms a tick at 120 m/s. The
+  impostor cells' thinning parses each cell's centre from its key once instead of every tick (about 2 ms a tick).
 - The per-chunk path's stream tick writes a mesh chunk's shadow casting, and an impostor cell's thinning, only where
   they change. Godot marks a geometry instance dirty on any such write, same value or not: it rebuilds the instance's
   surface caches and asks for its pipelines again on the render thread. Writing every tree MultiMesh each tick (every

@@ -888,6 +888,7 @@ const _STREAM_MOVE_M := 64.0
 const _RING_HYSTERESIS := 1.18
 var _bb_accum: Dictionary = {}  # coarse Vector2i -> {species: {xforms: [], colors: []}}
 var _bb_nodes: Dictionary = {}  # "cell/species" -> MultiMeshInstance3D
+var _bb_key_centre: Dictionary = {}  # "cell/species" -> the cell's centre (Vector2), parsed from the key once
 ## "cell/species" -> arena handle, the GPU-driven path's answer to `_bb_nodes`.
 var _bb_blocks: Dictionary = {}
 var _bb_touched: Dictionary = {}  # coarse cells with NEW instances this pass
@@ -2034,6 +2035,7 @@ func _release_cell(k: Vector2i, cells: Dictionary, bb_tier: bool) -> void:
 	if bb_tier:
 		for key in cell.get("bb_keys", []):
 			_bb_nodes.erase(key)
+			_bb_key_centre.erase(key)
 			if _indirect != null and _bb_blocks.has(key):
 				_indirect.free_block(_bb_blocks[key])
 				_bb_blocks.erase(key)
@@ -2938,11 +2940,14 @@ func _update_card_density(at: Vector2) -> void:
 		# the MultiMesh buffer), so `global_position` is (0,0,0) for all of them and
 		# every cell would be handed the distance from the camera to the world origin.
 		# Uniform thinning of the whole island, including the cell under your feet.
-		var parts: PackedStringArray = String(key).split("/")[0].split("_")
-		if parts.size() < 2:
-			continue
-		var c := Vector2((float(parts[0].to_int()) + 0.5) * billboard_chunk_m,
-			(float(parts[1].to_int()) + 0.5) * billboard_chunk_m)
+		var c: Variant = _bb_key_centre.get(key)
+		if c == null:
+			var parts: PackedStringArray = String(key).split("/")[0].split("_")
+			if parts.size() < 2:
+				continue
+			c = Vector2((float(parts[0].to_int()) + 0.5) * billboard_chunk_m,
+				(float(parts[1].to_int()) + 0.5) * billboard_chunk_m)
+			_bb_key_centre[key] = c   # parsed once per key (the split per key per tick: ~2 ms a stream tick)
 		var d := _cell_near_dist(at, c, billboard_chunk_m)
 		var t := clampf((d - card_thin_start_m)
 			/ maxf(billboard_far_m - card_thin_start_m, 1.0), 0.0, 1.0)
@@ -2988,6 +2993,13 @@ func _update_shadow_ring(at: Vector2) -> void:
 		if nodes.is_empty():
 			continue
 		var casts := _chunk_casts(ck, at)
+		# Only a chunk whose casting changed (or that gained nodes) is walked: the whole ring classified every
+		# species node on every stream tick (~5,700 lookups, ~10 ms a tick at 120 m/s). A node is created casting
+		# as _chunk_casts says (_add_tree_mmi), so a chunk that keeps its answer needs nothing.
+		if chunk.get("casts_applied", null) == casts and int(chunk.get("casts_n", -1)) == nodes.size():
+			continue
+		chunk["casts_applied"] = casts
+		chunk["casts_n"] = nodes.size()
 		for n in nodes:
 			if not is_instance_valid(n):
 				continue
