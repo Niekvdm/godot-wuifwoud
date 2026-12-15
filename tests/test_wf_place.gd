@@ -224,6 +224,46 @@ static func run() -> Dictionary:
 	_chk(r, "a place job holds every key its worker writes before it is submitted, the task's too (added: %s)" % str(kadded),
 		kadded.is_empty() and kbefore.has("task") and WfPoints.instances(kj).size() > 0)
 
+	# A CARD IS ITS TREE. The far pass emits the same points as cards (role bb, the tree's role carried); the place must
+	# pick each card the species its mesh tree gets, or a tree turns into another one at the hand-over. Over 8 x 8 regions
+	# (glade edges of the 90 m clearing noise inside), the same seeds placed as trees and as cards.
+	var regs := []
+	for gz in 8:
+		for gx in 8:
+			regs.append(Vector2i(gx, gz))
+			regs.append(WfPoints.region(64, func(_x: float, _z: float) -> float: return 100.0, Vector2(gx * 64, gz * 64)))
+	var pts_t := []
+	var pts_c := []
+	var k := 0
+	for z in range(4, 512, 8):
+		for x in range(4, 512, 8):
+			var pt := tree.duplicate()
+			pt["p"] = Vector2(x, z)
+			pt["seed"] = 5000 + k
+			pts_t.append(pt)
+			var pc := card.duplicate()
+			pc["p"] = Vector2(x, z)
+			pc["seed"] = 5000 + k
+			pts_c.append(pc)
+			k += 1
+	var by_pos := {}
+	for i in WfPoints.instances(WfPoints.place(vp, pts_t, regs, 64)):
+		by_pos[Vector2i(roundi(i["xf"].origin.x), roundi(i["xf"].origin.z))] = String(i["mesh"])
+	var wrong := 0
+	var cards_n := 0
+	var bush_card := 0
+	for i in WfPoints.instances(WfPoints.place(vp, pts_c, regs, 64)):
+		cards_n += 1
+		var m: String = by_pos.get(Vector2i(roundi(i["xf"].origin.x), roundi(i["xf"].origin.z)), "")
+		if m == "W_Bush":
+			bush_card += 1
+		elif m != String(i["mesh"]):
+			wrong += 1
+	var edge_bushes := by_pos.values().count("W_Bush")
+	_chk(r, "a card is the species its tree is, a glade edge's bush has none (%d cards: %d another species, %d on a bush; %d edge bushes)" % [
+		cards_n, wrong, bush_card, edge_bushes],
+		edge_bushes > 20 and cards_n > 1000 and wrong == 0 and bush_card == 0)
+
 	vp.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PROFILE_PATH))
 	ForestConfigRes.use(null)

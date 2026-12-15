@@ -385,17 +385,24 @@ Dictionary wf::place_cell(const Dictionary &p_job) {
 			continue;
 		}
 		uint8_t role = (uint8_t)((f >> 8) & 0xF);
+		// A card carries the role its mesh tree has (the far pass emits the same point, same seed and age): it goes
+		// through the same rules below, so it picks the species its tree picks and a tree stays itself at the hand-over.
+		uint8_t mrole = role == R_BB ? (uint8_t)((f >> 12) & 0xF) : role;
 		if (t->style == STYLE_NATURAL && role != R_UNDER && !item) {
 			if (h > treeline) {
 				if (role == R_BB || (double)u01(sd, S_TREELINE) > keep) {
 					continue; // no far canopy above the treeline; the trees thin to treeline_keep
 				}
 				role = R_SCRUB;
-			} else if (role == R_TREE && value_noise(x, z, CLEARING_SCALE, forest_seed, N_CLEARING) < CLEARING_FLOOR + CLEARING_EDGE) {
-				role = R_EDGE; // the glade's soft edge regrows as young trees and bushes
+				mrole = R_SCRUB;
+			} else if (mrole == R_TREE && value_noise(x, z, CLEARING_SCALE, forest_seed, N_CLEARING) < CLEARING_FLOOR + CLEARING_EDGE) {
+				// The glade's soft edge regrows as young trees and bushes: its cards with it (a bush then has none).
+				mrole = R_EDGE;
+				if (role == R_TREE) {
+					role = R_EDGE;
+				}
 			}
 		}
-		const uint8_t mrole = role == R_BB ? (uint8_t)((f >> 12) & 0xF) : role;
 		const float age = ages[i];
 		int32_t sp = item ? info[2 * i + 1] : -1;
 		if (sp < 0 || sp >= tables->count()) {

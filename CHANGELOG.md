@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- A card is its tree. The far pass emits the same points as cards, carrying their tree's role, but only a mesh point
+  went through the glade-edge rule (a tree at a clearing's edge regrows as a young tree or a bush): at every glade edge
+  the card picked a mature species where the mesh grew a young one or a bush, and at the hand-over the tree turned into
+  another one. Measured in a forest of 28,000 mesh trees: 3,319 had a card of another species on their spot; now none
+  does (a bush grows no card, as its mesh tree is one). A native change: the committed library is rebuilt.
+
 - The impostor's normal sheet keeps the normal's z (`normal_z` in a bake's settings): x, y and z in R, G, B, and the
   transmission weight moves to the depth sheet's third channel, which is now BC7 instead of BC5 (the same size). The
   card rebuilt z on the camera's side, so every leaf whose lit normal faces away from the view (a back face keeps its
