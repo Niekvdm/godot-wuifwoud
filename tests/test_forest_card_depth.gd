@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: MIT
 extends RefCounted
 ## The impostor's depth sheet. The bake's third channel stores how far each texel stands in front of its frame's centre
-## plane; store_image keeps it as BC5 (depth × coverage, coverage); depth_reach_of reads each view's largest |depth|,
+## plane; store_image keeps it as BC5 (depth × coverage, coverage) when asked for two channels, and the pack build stores
+## it as BC7 with the transmission weight beside it (test_forest_card_normal); depth_reach_of reads each view's largest |depth|,
 ## which trim_of records for the card's margin. The pack build stores, lands and drops it with the sheets; ring_at reads
 ## it only from a bake that names its range, and card_of hands it to the shader.
 ##
@@ -83,8 +84,8 @@ static func run() -> Dictionary:
 	j._baked = true
 	var out := {}
 	j._store({"albedo": alb, "normal": alb, "depth": render, "span": 12.5, "w": 6.0, "h": 12.0, "opaque": 10}, out)
-	_chk(r, "the store worker keeps the depth sheet and measures the trim with it",
-		out.get("depth") is Image and (out["depth"] as Image).get_format() == Image.FORMAT_RGTC_RG
+	_chk(r, "the store worker keeps the depth sheet (BC7, the transmission in its third channel) and measures the trim with it",
+		out.get("depth") is Image and (out["depth"] as Image).get_format() == Image.FORMAT_BPTC_RGBA
 		and out.get("trim") is Image and (out["trim"] as Image).get_pixel(0, 0).b > 0.0)
 	var land := {"id": "W_T", "dir": built, "warnings": [], "inputs": {}, "pack": "", "sources": {}}
 	j._land(land, out)

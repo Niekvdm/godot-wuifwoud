@@ -68,10 +68,14 @@ uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_disabl
 //   impostor_albedo  tex * albedo * the mesh's crown occlusion, at the leaf's TRUE depth
 //                    in the crown: sRGB bytes, read RAW (the premultiply happened in
 //                    byte space), divided by alpha and decoded here.
-//   impostor_normal  the normal the mesh is lit with, in each FRAME's view space (x, y;
-//                    z rebuilt), and its transmission weight: raw data.
+//   impostor_normal  the normal the mesh is lit with, in each FRAME's view space: raw data.
+//                    A `normal_z` bake stores x, y and z, the transmission weight in the
+//                    depth sheet's third channel; an older one stored x, y and the weight,
+//                    and z is rebuilt on the camera's side (which turned every back-facing
+//                    and every averaged normal toward the camera: brighter, flatter cards).
 // The sphere dome below is then not used: it is a guess at what these two carry.
 uniform bool impostor_gbuffer = false;
+uniform bool impostor_normal_z = false;
 uniform sampler2D impostor_albedo : filter_linear_mipmap, repeat_disable;
 uniform sampler2D impostor_normal : filter_linear_mipmap, repeat_disable;
 // COVERAGE KEPT THROUGH THE MIPS. A mip averages alpha, so a crown of thin needles
@@ -595,7 +599,9 @@ void vertex() {
 vec3 frame_normal(vec2 tile, vec4 px) {
 	vec3 e = px.rgb / max(px.a, 1e-4);
 	vec2 xy = e.xy * 2.0 - 1.0;
-	vec3 nv = vec3(xy, sqrt(max(0.0, 1.0 - dot(xy, xy))));
+	// The stored z, signed and as short as the average it is (NORMAL is normalised after the blend), or the old
+	// bake's rebuild on the camera's side.
+	vec3 nv = impostor_normal_z ? e * 2.0 - 1.0 : vec3(xy, sqrt(max(0.0, 1.0 - dot(xy, xy))));
 	return wf_frame_basis(wf_hemi_oct_dir(tile / float(max(impostor_grid - 1, 1)))) * nv;
 }
 
@@ -604,14 +610,18 @@ vec3 frame_normal(vec2 tile, vec4 px) {
 // `depth_blur_lod` levels above `lod`, the albedo's level), and 1 in z when the hit
 // lies on the tile (off it the frame has nothing: the tree is inside every tile). The
 // depth is read at the plane hit, one step, the usual parallax trade.
-vec3 frame_uv(vec2 tile, vec2 u0, vec2 k, float zr, float lod) {
+// `tr`: the transmission weight a `normal_z` bake keeps in the depth sheet's third channel, read with the depth (at
+// the plane hit, blurred: a soft crown term), -1 where there is none.
+vec3 frame_uv(vec2 tile, vec2 u0, vec2 k, float zr, float lod, out float tr) {
 	vec2 grid = vec2(float(impostor_cols), float(impostor_rows));
 	vec2 u = u0;
-	if (depth_range > 0.0 && zr > 0.0) {
-		vec2 d = textureLod(impostor_depth, (tile + clamp(vec2(u0.x, 1.0 - u0.y), 0.002, 0.998)) / grid,
-			max(lod, 0.0) + depth_blur_lod).rg;
-		float z = d.y > 0.03 ? clamp((d.x / d.y - 0.5) * depth_range, -zr, zr) : 0.0;
+	tr = -1.0;
+	if (depth_range > 0.0 && (zr > 0.0 || impostor_normal_z)) {
+		vec3 d = textureLod(impostor_depth, (tile + clamp(vec2(u0.x, 1.0 - u0.y), 0.002, 0.998)) / grid,
+			max(lod, 0.0) + depth_blur_lod).rgb;
+		float z = d.y > 0.03 && zr > 0.0 ? clamp((d.x / d.y - 0.5) * depth_range, -zr, zr) : 0.0;
 		u += z * k;
+		tr = d.y > 0.03 ? d.z / d.y : -1.0;
 	}
 	float inside = step(0.0, u.x) * step(u.x, 1.0) * step(0.0, u.y) * step(u.y, 1.0);
 	return vec3((tile + clamp(vec2(u.x, 1.0 - u.y), 0.002, 0.998)) / grid, inside);
@@ -659,10 +669,11 @@ void fragment() {
 		// below); the depth is read depth_blur_lod above it.
 		vec2 tuv0 = clamp(vec2(fuv_a.x, 1.0 - fuv_a.y), 0.002, 0.998);
 		float lod0 = textureQueryLod(impostor_albedo, (tile_a + tuv0) / grid).y;
-		vec3 ua = frame_uv(tile_a, fuv_a, fk_ab.xy, fzr.x, lod0);
+		vec3 tr3 = vec3(-1.0);
+		vec3 ua = frame_uv(tile_a, fuv_a, fk_ab.xy, fzr.x, lod0, tr3.x);
 		// A frame of no weight is not read at all (blend_min_px, the grid's exact frames).
-		vec3 ub = tile_w.y > 0.0 ? frame_uv(tile_b, fuv_b, fk_ab.zw, fzr.y, lod0) : vec3(0.0);
-		vec3 uc = tile_w.z > 0.0 ? frame_uv(tile_c, fuv_c, fk_c, fzr.z, lod0) : vec3(0.0);
+		vec3 ub = tile_w.y > 0.0 ? frame_uv(tile_b, fuv_b, fk_ab.zw, fzr.y, lod0, tr3.y) : vec3(0.0);
+		vec3 uc = tile_w.z > 0.0 ? frame_uv(tile_c, fuv_c, fk_c, fzr.z, lod0, tr3.z) : vec3(0.0);
 		vec2 ga_x = dFdx(vec2(fuv_a.x, -fuv_a.y)) / grid;
 		vec2 ga_y = dFdy(vec2(fuv_a.x, -fuv_a.y)) / grid;
 		vec2 gb_x = dFdx(vec2(fuv_b.x, -fuv_b.y)) / grid;
@@ -692,7 +703,15 @@ void fragment() {
 		gb_n = frame_normal(tile_a, na) * wa + frame_normal(tile_b, nb) * wb
 			+ frame_normal(tile_c, nc) * wc;
 		float wsum = max(wa + wb + wc, 1e-4);
-		gb_trans = (na.b * fw.x + nb.b * fw.y + nc.b * fw.z) / wsum;
+		if (impostor_normal_z) {
+			// From the depth sheet, over the frames that have it; a bake whose depth sheet did not store falls back
+			// to the crown's middle weight.
+			vec3 tw = fw * step(0.0, tr3);
+			float tws = tw.x + tw.y + tw.z;
+			gb_trans = tws > 1e-4 ? dot(tw, max(tr3, vec3(0.0))) / tws : 0.6;
+		} else {
+			gb_trans = (na.b * fw.x + nb.b * fw.y + nc.b * fw.z) / wsum;
+		}
 	} else if (has_ring > 0.5) {
 		// Baked grid: the card spans exactly the world square the bake framed, so the
 		// silhouette UV is the tile UV with no fitting. A half-texel inset keeps

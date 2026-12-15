@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- The impostor's normal sheet keeps the normal's z (`normal_z` in a bake's settings): x, y and z in R, G, B, and the
+  transmission weight moves to the depth sheet's third channel, which is now BC7 instead of BC5 (the same size). The
+  card rebuilt z on the camera's side, so every leaf whose lit normal faces away from the view (a back face keeps its
+  authored normal: 27-44 % of what a crown shows, measured) and every averaged texel (the supersampling and the mips
+  shorten a spread of normals) faced the camera: at a far card's size the rebuilt z was 0.45-0.76 where the true one is
+  0.26-0.35, and the card read brighter and flatter than its mesh. Mesh against card at a far card's size, after: mean
+  brightness within -13 to +11 %, crown-scale contrast at or above the mesh's. Known: a tree whose pads have hard lit
+  tops and dark undersides (a black pine) still reads flatter as a card, lit from an averaged normal. A bake without
+  the flag reads as before and its species reads "needs" (its impostor's normals predate the card's z). The starter
+  pack is rebuilt.
+
 - The stream tick's ring work (the shadow ring and the impostor cells' thinning) is spread over frames: the tick
   queues the chunks and card nodes with the position it saw, and each frame takes 64 chunks and 256 cards. Applied
   to the whole ring in one frame it was 4-5 ms and 3-4 ms of the worst frames at speed. A tree node keeps its bush

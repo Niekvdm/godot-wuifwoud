@@ -158,6 +158,10 @@ static func state_of(s, dir: String, man: Dictionary) -> Dictionary:
 				or not FileAccess.file_exists(dir.path_join(id + "_trim.res")) \
 				or not FileAccess.file_exists(dir.path_join(id + "_depth.res")):
 			return {"state": "needs", "why": "its impostor has no trim or depth sheet yet"}
+		# A bake whose normal sheet held x and y only: the card rebuilt z on the camera's side, brighter and flatter
+		# than the mesh. It still draws, as it did; a build gives it the whole normal.
+		if not bool(bk.get("normal_z", false)):
+			return {"state": "needs", "why": "its impostor's normals predate the card's z"}
 		var fol := SpeciesRes.resolve(String(s.foliage_albedo))
 		var lf := String(e.get("leaf", ""))
 		if fol != "" and (lf != LeafRes.file_for(fol) or not FileAccess.file_exists(dir.path_join(lf))):
@@ -423,13 +427,15 @@ func _store(res: Dictionary, out: Dictionary) -> void:
 		else:
 			out.merge({"albedo": alb, "normal": nrm, "span": res["span"], "w": res["w"], "h": res["h"],
 				"crown_colour": crown_colour_of(alb)})
-			# The depth sheet (a bake before it had none): the card's parallax. A sheet that does not compress is
-			# left out, and the card reprojects on the frames' planes alone.
-			var dep = BakerRes.store_image(res["depth"], true) if res.get("depth") is Image else null
+			# The depth sheet (a bake before it had none): the card's parallax, and in its third channel the
+			# transmission weight (which the normal sheet's third channel held before it kept the normal's z). BC7,
+			# the same byte a texel as the two-channel BC5 it was. A sheet that does not compress is left out, and
+			# the card reprojects on the frames' planes alone.
+			var dep = BakerRes.store_image(res["depth"]) if res.get("depth") is Image else null
 			if dep != null:
 				out["depth"] = dep
 			elif res.get("depth") is Image:
-				out["warning"] = "its impostor depth sheet could not be compressed (BC5): its card has no parallax"
+				out["warning"] = "its impostor depth sheet could not be compressed (BC7): its card has no parallax"
 			# The card's trim, measured on the sheets AS STORED: what the card samples is what it may not cut.
 			var trim = BakerRes.trim_of(alb, dep)
 			if trim != null:

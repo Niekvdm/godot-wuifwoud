@@ -96,7 +96,7 @@ var _busy := false
 static func settings() -> Dictionary:
 	return {"grid": GRID, "cols": GRID, "rows": GRID, "views": GRID * GRID, "tile": OUT_TILE, "render_tile": TILE,
 		"projection": "hemi_oct", "gbuffer": true, "trim_bands": TRIM_BANDS, "trim_sets": TRIM_SETS,
-		"depth_range": DEPTH_RANGE, "alpha_mips": "coverage"}
+		"depth_range": DEPTH_RANGE, "alpha_mips": "coverage", "normal_z": true}
 
 
 ## The row of viewports under `host` (the editor's base control, the command line's root, a render suite's host).

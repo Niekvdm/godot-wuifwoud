@@ -12,13 +12,19 @@ render_mode unshaded, cull_disabled;
 //              leaf's TRUE 3D depth in the crown). The same term taken off the 2D
 //              distance from the card's centre would put the crown's sunlit FRONT
 //              shell (the centre of the card) at its darkest.
-//   channel 1  NORMAL + TRANSMISSION: the normal the mesh is lit with (spherified or
-//              authored, back faces handled as the mesh handles them, the normal map
-//              applied), in THIS VIEW's space, x/y in R/G; the backlight weight in B.
-//   channel 2  DEPTH: how far the texel stands in front of the tile's centre plane (toward
-//              this view's camera), in span units, as depth * `depth_scale` + 0.5 in R and
-//              1 in G, which the premultiply turns into (depth x coverage, coverage). The
-//              card reprojects each blended frame by it (tree_billboard.gdshader).
+//   channel 1  NORMAL: the normal the mesh is lit with (spherified or authored, back faces
+//              handled as the mesh handles them, the normal map applied), in THIS VIEW's
+//              space, the whole of it: x, y, z in R, G, B. z is NOT rebuilt from x and y at
+//              runtime: a quarter to two fifths of what a crown shows faces away from the
+//              view (a back face keeps its authored normal), and the supersampling and the
+//              mips average a spread of normals into a shorter one; rebuilt on the camera's
+//              side, both turned toward the camera and the card read brighter and flatter
+//              than its mesh.
+//   channel 2  DEPTH + TRANSMISSION: how far the texel stands in front of the tile's centre
+//              plane (toward this view's camera), in span units, as depth * `depth_scale` +
+//              0.5 in R, 1 in G, the backlight weight in B; the premultiply turns them into
+//              (depth x coverage, coverage, weight x coverage). The card reprojects each
+//              blended frame by the depth (tree_billboard.gdshader).
 //
 // UNSHADED IS AN IDENTITY ON THE OUTPUT. With the bake's LINEAR tonemapper at exposure 1,
 // what lands in the viewport is linear_to_srgb(ALBEDO). Channel 0 is a colour and wants
@@ -76,12 +82,15 @@ void fragment() {
 	if (tex.a < alpha_cut) {
 		discard;
 	}
+	// Thin outer leaves transmit, the packed interior does not, bark not at all:
+	// tree_wind's BACKLIGHT weight, scaled into 0..1 (the card multiplies by 1.35).
+	float trans = foliage_mask * leaf_w * mix(0.35, 1.35, crown_depth) / 1.35;
 	if (channel == 2) {
 		// View space looks down -Z, so +Z is toward this view's camera: a texel nearer the
 		// camera than the centre plane has the larger view-space z.
 		float zc = (VIEW_MATRIX * vec4(depth_centre, 1.0)).z;
 		float e = clamp((VERTEX.z - zc) * depth_scale + 0.5, 0.0, 1.0);
-		ALBEDO = srgb_to_linear(vec3(e, 1.0, 0.0));
+		ALBEDO = srgb_to_linear(vec3(e, 1.0, trans));
 	} else if (channel == 0) {
 		// tree_wind's `shade`, without the world-space break-up noise (a property of where
 		// a tree stands, not of the tree: the card gets its per-instance tint instead).
@@ -108,13 +117,8 @@ void fragment() {
 			n = normalize(mix(n, TANGENT * nm.x + BINORMAL * nm.y + n * nm.z, depth));
 		}
 		n = normalize(n);
-		// Thin outer leaves transmit, the packed interior does not, bark not at all:
-		// tree_wind's BACKLIGHT weight, scaled into 0..1 (the card multiplies by 1.35).
-		float trans = foliage_mask * leaf_w * mix(0.35, 1.35, crown_depth) / 1.35;
-		// The view axis is +Z toward the bake camera, so a visible texel's normal has
-		// z >= 0, but a normal map or an authored field can tip one slightly past the
-		// rim, and the 2-channel encoding cannot say so. The runtime rebuilds z as
-		// sqrt(1 - x² - y²), i.e. clamps it onto the camera's hemisphere.
-		ALBEDO = srgb_to_linear(vec3(n.xy * 0.5 + 0.5, trans));
+		// The whole normal, z included and signed (the view axis is +Z toward the bake
+		// camera; a back face's authored normal and a normal map can point well away).
+		ALBEDO = srgb_to_linear(n * 0.5 + 0.5);
 	}
 }

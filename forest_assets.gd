@@ -1445,6 +1445,7 @@ static func card_of(id: String, sp, p: Dictionary, ring: Dictionary, profile: in
 		sm.set_shader_parameter("impostor_albedo", ring["albedo"])
 		sm.set_shader_parameter("impostor_normal", ring["normal"])
 		sm.set_shader_parameter("impostor_gbuffer", true)
+		sm.set_shader_parameter("impostor_normal_z", bool(ring.get("normal_z", false)))
 		sm.set_shader_parameter("impostor_grid", int(ring["grid"]))
 		sm.set_shader_parameter("impostor_cols", int(ring["cols"]))
 		sm.set_shader_parameter("impostor_rows", int(ring["rows"]))
@@ -1641,6 +1642,9 @@ static func ring_at(dir: String, id: String, man: Dictionary) -> Dictionary:
 	# `trim_bands`, and a sheet it did not write is not read against its layout.
 	# Its albedo mips keep each view's coverage (ForestAlphaMips): the card's own mip boost is then off.
 	out["coverage_mips"] = String(bake.get("alpha_mips", "")) == "coverage"
+	# THE WHOLE NORMAL (x, y, z in the normal sheet, the transmission in the depth sheet's third channel), when this
+	# bake stored it; an older one stored x, y and the transmission, and the card rebuilds z as it did.
+	out["normal_z"] = bool(bake.get("normal_z", false))
 	var tr := dir.path_join(id + "_trim.res")
 	if int(bake.get("trim_bands", 0)) > 0 and int(bake.get("trim_sets", 0)) > 0 and ResourceLoader.exists(tr):
 		var tex := _sheet(tr)
