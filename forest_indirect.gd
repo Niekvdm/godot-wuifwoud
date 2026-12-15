@@ -124,6 +124,9 @@ var shadow_ring_m: float = 200.0
 ## Each tree's mesh LOD switch distances move by up to this share either way, by its own key (the spawner's
 ## lod_jitter; wf_cull.glsl `lod_key`): no LOD ring travelling with the camera. 0: exact rings. Live: read every frame.
 var lod_jitter: float = 0.0
+## The mesh LOD cross-fade's half-width, a share of each switch distance (the spawner's lod_fade while a temporal filter
+## runs, else 0; fade_mask, lod_fade_at). 0: every switch is a cut. Live: read every frame.
+var lod_fade: float = 0.0
 ## Shadows off silences every species (the spawner's tree_shadows).
 var shadows_enabled: bool = true
 ## Mesh species solid to a dynamic GI (the spawner's trees_in_gi). Read when a species is built.
@@ -287,6 +290,43 @@ static func plan_bins(cut_m: float, switches: Array, shadow_ring_m: float,
 			"casts": d0 < shadow_ring_m or shadow_ring_m <= 0.0,
 		})
 	return out
+
+
+## THE MESH LOD CROSS-FADE. A band draws one mesh, so a tree crossing a switch swaps its whole mesh in one frame: a
+## pop, and with meshes whose levels do not hold their cards in place, sprays jumping. Near a switch where the mesh
+## changes, wf_cull.glsl stores the tree in BOTH bands; the near copy dithers out as the far one dithers in
+## (tree_wind's complementary screen dither, which TAA resolves to a fade), so for those few metres a tree is drawn
+## twice. These are the shader's rules in GDScript, the shader mirrors them, the tests pin them.
+##
+## The bands whose upper edge changes mesh, bit k for the edge between band k and band k + 1. A shadow split inside
+## one level is not a switch and never fades.
+static func fade_mask(bins: Array) -> int:
+	var m := 0
+	for k in bins.size() - 1:
+		if int((bins[k] as Dictionary)["lod"]) != int((bins[k + 1] as Dictionary)["lod"]):
+			m |= 1 << k
+	return m
+
+
+## A tree at (jittered) distance `dj`: [near band, far band, progress 0..1] inside a fade, else []. The fade spans
+## `share` of the switch distance either side of it (0: no fades).
+static func lod_fade_at(dj: float, bins: Array, mask: int, share: float) -> Array:
+	if share <= 0.0:
+		return []
+	for k in bins.size() - 1:
+		if (mask >> k) & 1 == 0:
+			continue
+		var e := float((bins[k + 1] as Dictionary)["d0"])
+		var w := e * share
+		if absf(dj - e) < w:
+			return [k, k + 1, (dj - (e - w)) / (2.0 * w)]
+	return []
+
+
+## The instance's custom alpha as the shader stores it in a fading copy: 2 + t on the near copy, 4 + t on the far one
+## (1, the tint's validity flag, means no fade; both stay above the tint's 0.5 test).
+static func fade_alpha(far: bool, t: float) -> float:
+	return (4.0 if far else 2.0) + clampf(t, 0.0, 1.0)
 
 
 func _cut_for(mesh_name: String) -> float:
@@ -649,7 +689,7 @@ func _globals_bytes() -> PackedByteArray:
 	f[4] = _thin_at.x
 	f[5] = _thin_at.y
 	f[6] = _thin_at.z
-	f[7] = 0.0
+	f[7] = clampf(lod_fade, 0.0, 0.4)   # the LOD cross-fade's half-width (thin_cam.w)
 	# Hi-Z block. Written before the early return so a frame with no camera still leaves
 	# the test disabled rather than reading whatever was in the buffer last frame.
 	var hz = HizPyramidRef.shared()
@@ -863,6 +903,7 @@ func _rt_push(g: Dictionary) -> PackedByteArray:
 	u[4] = int(g["cast_mask"])
 	u[5] = int(g.get("nblocks", 0))
 	u[6] = int(g.get("stride", STRIDE)) / 4
+	u[7] = fade_mask(bins)
 	var out := f.to_byte_array()
 	out.append_array(u.to_byte_array())
 	return out

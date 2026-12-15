@@ -86,7 +86,7 @@ layout(set = 0, binding = 13, std430) restrict readonly buffer Globals {
 	// sitting on the threshold on and off: "the billboards flicker while climbing",
 	// because altitude changes every card's distance at once and they all sit on the
 	// threshold together.
-	vec4 thin_cam;
+	vec4 thin_cam;    // xyz = the thinning camera; w = the mesh LOD cross-fade's half-width, a share of the switch
 	vec4 planes[6];   // xyz = inward normal, w = d
 	// LAST FRAME'S view-projection, and it must be last frame's. The cull for frame N
 	// runs on the render thread before frame N has drawn anything, so the only depth
@@ -108,7 +108,9 @@ layout(push_constant, std430) uniform Params {
 	uvec4 misc2;   // x = bitmask of bands that cast shadows, y = block count
 	               // (0 = no block table, scan the arena flat),
 	               // z = vec4 per instance: 4 for transform+one attribute (the forest),
-	               // 5 when a field carries BOTH colour and custom data (the grass)
+	               // 5 when a field carries BOTH colour and custom data (the grass),
+	               // w = bitmask of the bands whose upper edge changes mesh: the cross-fades
+	               // (ForestIndirect.fade_mask; 0 on a single-band tier)
 } p;
 
 // LEVEL 1. Every block in the arena is a spatial cluster (the 1024 m impostor cell or
@@ -207,6 +209,19 @@ void store(uint bin, uint slot, uint src_base, uint stride) {
 		case 3u: for (uint k = 0u; k < stride; ++k) { dst3.d[o + k] = src.d[src_base + k]; } break;
 		case 4u: for (uint k = 0u; k < stride; ++k) { dst4.d[o + k] = src.d[src_base + k]; } break;
 		case 5u: for (uint k = 0u; k < stride; ++k) { dst5.d[o + k] = src.d[src_base + k]; } break;
+	}
+}
+
+// A FADING COPY: its custom alpha (the tint's validity flag, 1) becomes 2 + t on the near copy and 4 + t on the far
+// one (ForestIndirect.fade_alpha); tree_wind keeps the complementary halves of its screen dither.
+void set_alpha(uint bin, uint idx, float a) {
+	switch (bin) {
+		case 0u: dst0.d[idx].w = a; break;
+		case 1u: dst1.d[idx].w = a; break;
+		case 2u: dst2.d[idx].w = a; break;
+		case 3u: dst3.d[idx].w = a; break;
+		case 4u: dst4.d[idx].w = a; break;
+		case 5u: dst5.d[idx].w = a; break;
 	}
 }
 
@@ -389,6 +404,31 @@ void cull_instance(uint i, uint bins, uint cap) {
 				break;
 			}
 		}
+		// THE MESH LOD CROSS-FADE (ForestIndirect.lod_fade_at, mirrored): within `G.thin_cam.w` of a switch where the
+		// mesh changes, on the tree's own jittered distance, the tree goes into BOTH bands of that switch, the near
+		// copy dithering out as the far one dithers in.
+		uint fbin = 0xFFFFFFFFu;   // the far band of a fade; none when it stays all ones
+		float ft = 0.0;
+		if (G.thin_cam.w > 0.0 && p.misc2.w != 0u && p.misc2.z == 4u) {
+			for (uint k = 0u; k + 1u < bins; ++k) {
+				if (((p.misc2.w >> k) & 1u) == 0u) {
+					continue;
+				}
+				float e = edge(k + 1u);
+				float w = e * G.thin_cam.w;
+				if (abs(dj - e) < w) {
+					bin = k;
+					fbin = k + 1u;
+					ft = (dj - (e - w)) / (2.0 * w);
+					break;
+				}
+			}
+		}
+		bool fading = fbin != 0xFFFFFFFFu;
+		uint casts = (p.misc2.x >> bin) & 1u;
+		if (fading) {
+			casts |= (p.misc2.x >> fbin) & 1u;
+		}
 		// FRUSTUM CULL: THE HALF THAT MAKES THIS PAY. Without it the per-chunk path
 		// wins on geometry even while losing on draw count: Godot frustum-culls 3 699
 		// chunk-sized drawables hard, and a 70-degree view keeps maybe a quarter of
@@ -401,8 +441,7 @@ void cull_instance(uint i, uint bins, uint cap) {
 		// frustum culls the tree out of its own shadow. Bands that cast are tested
 		// against the same planes pushed out by `f.y` (the shadow ring), which keeps
 		// a halo of off-screen casters; bands that do not cast are tested exactly.
-		float r = p.f.x * sqrt(scl2)
-			+ (((p.misc2.x >> bin) & 1u) != 0u ? p.f.y : 0.0);
+		float r = p.f.x * sqrt(scl2) + (casts != 0u ? p.f.y : 0.0);
 		bool inside = true;
 		for (uint k = 0u; k < 6u; ++k) {
 			if (dot(G.planes[k].xyz, pos) + G.planes[k].w < -r) {
@@ -418,7 +457,7 @@ void cull_instance(uint i, uint bins, uint cap) {
 		// that survived it. Shadow-casting bands are exempt: the same command buffer
 		// feeds every cascade, and something the camera cannot see can still throw a
 		// shadow that it can.
-		if (((p.misc2.x >> bin) & 1u) == 0u && occluded(pos, p.f.x * sqrt(scl2))) {
+		if (casts == 0u && occluded(pos, p.f.x * sqrt(scl2))) {
 			return;
 		}
 		// DISTANCE THINNING, PER INSTANCE. The keep fraction is evaluated at the card's
@@ -437,5 +476,13 @@ void cull_instance(uint i, uint bins, uint cap) {
 			return;   // band full: drop, never wrap; a wrap would corrupt live slots
 		}
 		store(bin, slot, b0, stride);
+		if (fading) {
+			set_alpha(bin, slot * stride + 3u, 2.0 + clamp(ft, 0.0, 1.0));
+			uint fslot = atomicAdd(g_count[fbin], 1u);
+			if (fslot < cap) {
+				store(fbin, fslot, b0, stride);
+				set_alpha(fbin, fslot * stride + 3u, 4.0 + clamp(ft, 0.0, 1.0));
+			}
+		}
 	}
 }

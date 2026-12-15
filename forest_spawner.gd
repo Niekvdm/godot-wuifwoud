@@ -247,6 +247,16 @@ const GROUP := &"wuifwoud_forest"
 		if _indirect != null:
 			_indirect.lod_jitter = v
 
+## Near each mesh LOD switch a tree is drawn at both levels for this share of the switch distance either way, the
+## near level dithering out as the far one dithers in: a fade instead of a pop. Only while a temporal filter runs (it
+## averages the dither into a fade; without one it would be a screen door, and each tree switches at its own distance
+## as before). The trees inside a fade are drawn twice. 0: every switch is a cut.
+@export_range(0.0, 0.3, 0.01) var lod_fade: float = 0.12:
+	set(v):
+		lod_fade = v
+		if _aa_ready:
+			_push_handover()
+
 ## Leaf alpha raised with the mip level sampled (tree_wind `leaf_mip_scale`), so a crown keeps its covered share as it
 ## shrinks on screen, as its impostor card does. 0: plain mips.
 @export_range(0.0, 1.0, 0.01) var leaf_mip_alpha: float = 0.25:
@@ -2780,6 +2790,7 @@ func _ensure_indirect() -> void:
 	ind.shadows_enabled = tree_shadows
 	ind.trees_in_gi = trees_in_gi
 	ind.lod_jitter = lod_jitter
+	ind.lod_fade = lod_fade if _aa_temporal else 0.0
 	ind.cut_of = _species_cut_m
 	ind.card_near_m = maxf(tree_visibility_m - _BILLBOARD_OVERLAP, 0.0)
 	ind.card_far_m = billboard_far_m
@@ -3456,6 +3467,8 @@ func _aa_tick() -> void:
 ## choices made coherent (forest_far.gdshader `still_mode`).
 func _push_handover() -> void:
 	var f := _handover_frac_now()
+	if _indirect != null:
+		_indirect.lod_fade = lod_fade if _aa_temporal else 0.0
 	if _far != null:
 		_far.set_still_mode(not _aa_temporal and handover_frac_native <= 0.1)
 	for sm in ForestAssets._live_materials:

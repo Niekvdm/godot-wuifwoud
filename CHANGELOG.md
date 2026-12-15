@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The mesh LOD cross-fade (`lod_fade`, 0.12): on the GPU path a tree within that share of a mesh LOD switch is drawn
+  at both levels, the near one dithering out as the far one dithers in (wf_cull.glsl stores it in both bands and marks
+  each copy in the tint's alpha; tree_wind keeps the complementary halves of its dither). A fade instead of a pop while
+  a temporal filter runs; about 1 % of the drawn trees are inside a fade, measured at +0.1 ms of GPU in a dense forest.
+  The per-chunk path cannot fade (the engine picks one level per chunk). `test_forest_lod_fade` pins the rules.
+
 - A card is its tree. The far pass emits the same points as cards, carrying their tree's role, but only a mesh point
   went through the glade-edge rule (a tree at a clearing's edge regrows as a young tree or a bush): at every glade edge
   the card picked a mature species where the mesh grew a young one or a bush, and at the hand-over the tree turned into

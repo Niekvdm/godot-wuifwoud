@@ -451,6 +451,16 @@ void fragment() {
 			&& wf_dither(FRAGCOORD.xy) < wf_band(band_out.x, band_out.y, inst_d)) {
 		discard;
 	}
+	// MESH LOD CROSS-FADE. Near a switch the cull stores the tree in both bands (wf_cull.glsl, ForestIndirect
+	// .lod_fade_at) and marks each copy in the tint's alpha: 2 + t on the near level, 4 + t on the far one, t the
+	// progress across the fade. The near copy drops the pixels the far copy keeps, by the same screen dither.
+	if (inst_tint.a > 1.5) {
+		bool far_copy = inst_tint.a > 3.5;
+		float t = inst_tint.a - (far_copy ? 4.0 : 2.0);
+		if ((wf_dither(FRAGCOORD.xy) < t) != far_copy) {
+			discard;
+		}
+	}
 	vec4 tex = texture(albedo_tex, UV);
 	// Per-instance tint (brightness/hue jitter set on the MultiMesh) breaks the
 	// clone-army look. a < 0.5 means nobody wrote custom data: draw untinted
