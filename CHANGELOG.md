@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- No reflection off a foliage normal that faces away from the eye. A leaf card keeps its authored normal on both faces,
+  and a pack's per-cluster outward normals point away from the camera on many cards seen face-on; Godot clamps N.V to
+  ~0 there (full grazing Fresnel), and the environment reflection, which `specular_disabled` does not drop, mirrored the
+  sky in them: grey, glassy leaves beside green ones. tree_wind and tree_billboard fade SPECULAR out over N.V from -0.05
+  to 0.2. Measured on a close crown of a pack with authored normals: 53% of it grey, 0.4% with the fade; packs whose
+  normals the forest spherifies lose the same grey sheen on their cards seen from inside a crown.
+  `test_forest_foliage_specular` pins the rule.
+
 - The mesh LOD cross-fade (`lod_fade`, 0.12): on the GPU path a tree within that share of a mesh LOD switch is drawn
   at both levels, the near one dithering out as the far one dithers in (wf_cull.glsl stores it in both bands and marks
   each copy in the tint's alpha; tree_wind keeps the complementary halves of its dither). A fade instead of a pop while

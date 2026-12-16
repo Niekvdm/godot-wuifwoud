@@ -520,6 +520,12 @@ void fragment() {
 			NORMAL_MAP_DEPTH = -normal_depth;
 		}
 	}
+	// NO REFLECTION OFF A NORMAL THAT FACES AWAY FROM THE EYE. An authored foliage normal (a pack's per-cluster outward
+	// normals, kept on both faces above) can point away from the camera on a card seen face-on; Godot clamps N.V to ~0
+	// there, which is full grazing Fresnel, and the environment reflection (`specular_disabled` drops only the lights'
+	// highlights) turned those cards into grey, glassy mirrors of the sky beside green neighbours (measured: 53% of a
+	// close crown -> 0.4%). A surface facing away cannot reflect toward the eye, so its specular fades out.
+	SPECULAR = 0.5 * smoothstep(-0.05, 0.2, dot(NORMAL, VIEW));
 	if (has_mtao) {
 		vec4 mt = texture(mtao_tex, UV);
 		METALLIC = mt.r;
