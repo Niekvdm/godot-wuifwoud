@@ -520,12 +520,12 @@ void fragment() {
 			NORMAL_MAP_DEPTH = -normal_depth;
 		}
 	}
-	// NO REFLECTION OFF A NORMAL THAT FACES AWAY FROM THE EYE. An authored foliage normal (a pack's per-cluster outward
-	// normals, kept on both faces above) can point away from the camera on a card seen face-on; Godot clamps N.V to ~0
-	// there, which is full grazing Fresnel, and the environment reflection (`specular_disabled` drops only the lights'
-	// highlights) turned those cards into grey, glassy mirrors of the sky beside green neighbours (measured: 53% of a
-	// close crown -> 0.4%). A surface facing away cannot reflect toward the eye, so its specular fades out.
-	SPECULAR = 0.5 * smoothstep(-0.05, 0.2, dot(NORMAL, VIEW));
+	// FOLIAGE REFLECTS NOTHING. `specular_disabled` drops only the lights' highlights; Godot's environment reflection
+	// stays, and it mirrors the open SKY, where a real leaf in a crown reflects other leaves (foliage is in no GI and
+	// no reflection probe). At the foliage's roughness and dark albedo that sky outweighs the leaf's own green: every
+	// leaf out of the sun read grey-blue, most of all looking toward the sun. Bark keeps its reflection, but none off
+	// a normal facing away from the eye (Godot clamps N.V to ~0 there: full grazing Fresnel, a glassy mirror).
+	SPECULAR = 0.5 * smoothstep(-0.05, 0.2, dot(NORMAL, VIEW)) * (1.0 - foliage_mask * leaf_w);
 	if (has_mtao) {
 		vec4 mt = texture(mtao_tex, UV);
 		METALLIC = mt.r;

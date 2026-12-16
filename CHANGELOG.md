@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Foliage reflects nothing. `specular_disabled` drops only the lights' highlights; Godot's environment reflection
+  stayed on, and it mirrors the open sky, where a real leaf in a crown reflects other leaves (foliage is in no GI and
+  no reflection probe). At the foliage's roughness and dark albedo the sky's reflection outweighed the leaf's own
+  green, so every leaf out of the sun read grey-blue, most of all looking toward the sun. tree_wind writes no SPECULAR
+  on foliage (bark keeps its reflection, faded on a normal facing away from the eye) and tree_billboard none at all.
+  Measured toward the sun at noon: saturation of a live crown 0.44 -> 0.51, grey share 11% -> 7%.
+
 - No reflection off a foliage normal that faces away from the eye. A leaf card keeps its authored normal on both faces,
   and a pack's per-cluster outward normals point away from the camera on many cards seen face-on; Godot clamps N.V to
   ~0 there (full grazing Fresnel), and the environment reflection, which `specular_disabled` does not drop, mirrored the

@@ -830,7 +830,7 @@ void fragment() {
 		AO = mix(1.0, shade, ao_strength);
 		BACKLIGHT = backlight_col * mix(0.35, 1.35, r);
 	}
-	// No reflection off a normal facing away from the eye (tree_wind's rule: the bake keeps the mesh's normals, which can
-	// face away, and Godot's grazing Fresnel would mirror the sky in them).
-	SPECULAR = 0.5 * smoothstep(-0.05, 0.2, dot(NORMAL, VIEW));
+	// A card is the crown: it reflects nothing (tree_wind's rule for foliage: the environment reflection mirrors the
+	// open sky, which a leaf in a crown does not see, and turned every shaded leaf grey-blue).
+	SPECULAR = 0.0;
 }
