@@ -78,10 +78,23 @@ static func run() -> Dictionary:
 	vf._wind_poll = 10.0
 	vf.set_push_points(PackedVector4Array([Vector4(5.0, 6.0, 3.2, 0.45)]))
 	await tree.process_frame
-	var got = mat.get_shader_parameter("wind_push")
-	_chk(r, "pushed points reach the materials on the next frame (%s)" % str(got),
-		got is PackedVector4Array and (got as PackedVector4Array).size() == Veg.PUSH_SLOTS
-		and (got as PackedVector4Array)[0] == Vector4(5.0, 6.0, 3.2, 0.45))
+	# The push points are four global vec4s (wuifwoud_push0..3), not a parameter of every live material: at the
+	# feeder's 10 Hz that was 15-21 tree and 6-8 card material updates a frame on the render thread, the cards' for a
+	# uniform their shader does not declare.
+	_chk(r, "pushed points reach the push globals on the next frame (%s)" % str(vf._push_sent),
+		vf._push_sent.size() == Veg.PUSH_SLOTS and vf._push_sent[0] == Vector4(5.0, 6.0, 3.2, 0.45)
+		and vf._push_sent[1] == Vector4.ZERO)
+	_chk(r, "no material carries wind_push (%s)" % str(mat.get_shader_parameter("wind_push")),
+		mat.get_shader_parameter("wind_push") == null)
+	var writes: int = vf._push_global_writes
+	vf.set_push_points(PackedVector4Array([Vector4(5.0, 6.0, 3.2, 0.45)]))
+	await tree.process_frame
+	_chk(r, "the same points fed again write no global (%d -> %d)" % [writes, vf._push_global_writes],
+		vf._push_global_writes == writes)
+	vf.set_push_points(PackedVector4Array([Vector4(7.0, 6.0, 3.2, 0.45), Vector4(1.0, 1.0, 2.0, 0.3)]))
+	await tree.process_frame
+	_chk(r, "new points write the changed globals only (%d -> %d)" % [writes, vf._push_global_writes],
+		vf._push_global_writes == writes + 2 and vf._push_sent[1] == Vector4(1.0, 1.0, 2.0, 0.3))
 	VA._live_materials.erase(mat)
 	vf.queue_free()
 	await tree.process_frame
@@ -90,6 +103,11 @@ static func run() -> Dictionary:
 	# The wind globals are the addon's own names, the shared include declares each one, and each exists before a
 	# tree shader is parsed (a global missing then is a compile error: every tree draws as the error shader).
 	var keys: Array = VA.WIND_GLOBALS.keys()
+	_chk(r, "the four push globals are among them",
+		keys.has("wuifwoud_push0") and keys.has("wuifwoud_push3") and VA.WIND_GLOBALS["wuifwoud_push0"][0]
+		== RenderingServer.GLOBAL_VAR_TYPE_VEC4)
+	_chk(r, "tree_wind reads the push globals, not a per-material wind_push",
+		not FileAccess.get_file_as_string("res://addons/wuifwoud/shaders/tree_wind.gdshader").contains("uniform vec4 wind_push"))
 	_chk(r, "the wind globals are the addon's own, wuifwoud_* (%s)" % str(keys),
 		keys.all(func(k): return String(k).begins_with("wuifwoud_")))
 	var inc := FileAccess.get_file_as_string(COMMON_INC)

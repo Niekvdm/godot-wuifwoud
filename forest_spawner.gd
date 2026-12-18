@@ -3367,6 +3367,9 @@ var _fed_wind_speed := 0.0
 var _fed_push := PackedVector4Array([Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO])
 var _fed_washes := PackedVector4Array()
 var _push_dirty := false
+## What the push globals (wuifwoud_push0..3) hold, and how many writes they took (a test reads both).
+var _push_sent := PackedVector4Array([Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO])
+var _push_global_writes := 0
 ## The tree shaders carry two wash slots (forest_wash.gdshaderinc MAX_WASH).
 const MAX_WASHES := 2
 
@@ -3489,11 +3492,15 @@ func _animate(dt: float) -> void:
 		_apply_wind_targets()   # also when nothing is fed: calm air, and a live wind_strength
 	if _push_dirty:
 		_push_dirty = false
-		# VEHICLE PUSH POINTS: the nearest few cars, so undergrowth leans away as they
-		# pass. The one thing still pushed per material: tens of calls at a feeder's 10 Hz.
-		for sm in ForestAssets._live_materials:
-			if is_instance_valid(sm):
-				sm.set_shader_parameter("wind_push", _fed_push)
+		# VEHICLE PUSH POINTS: the nearest few cars, so undergrowth leans away as they pass. Four globals, a slot written
+		# only when it changed: once per live material it was 15-21 tree and 6-8 card material updates a frame on the
+		# render thread at the feeder's 10 Hz.
+		ForestAssets.ensure_wind_globals()
+		for i in PUSH_SLOTS:
+			if _fed_push[i] != _push_sent[i]:
+				_push_sent[i] = _fed_push[i]
+				RenderingServer.global_shader_parameter_set(StringName("wuifwoud_push%d" % i), _fed_push[i])
+				_push_global_writes += 1
 	_advance_wind(dt)
 	_push_washes()
 

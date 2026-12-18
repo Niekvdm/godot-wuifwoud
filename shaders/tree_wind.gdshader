@@ -159,7 +159,7 @@ uniform float foliage_mask = 1.0;
 // from `crown_radius`, which the spawner already measures off the mesh: a 1 m bush
 // scores ~1.0 and a mature conifer ~0.15, so the effect lands on the undergrowth a
 // car actually drives through and leaves the canopy alone.
-uniform vec4 wind_push[4];
+// The points are the globals wuifwoud_push0..3 (wf_common): one write a feed, not one per material.
 uniform float push_size_ref : hint_range(0.1, 20.0) = 1.5;
 
 // ROTOR WASH (forest_wash.gdshaderinc): a gale out from under the disc. A LEAN like
@@ -344,6 +344,7 @@ void vertex() {
 	// VEHICLE PUSH, per instance and away from each point.
 	vec2 push = vec2(0.0);
 	float push_scale = clamp(push_size_ref / max(crown_radius, 0.1), 0.0, 1.0);
+	vec4 wind_push[4] = vec4[4](wuifwoud_push0, wuifwoud_push1, wuifwoud_push2, wuifwoud_push3);
 	for (int i = 0; i < 4; i++) {
 		if (wind_push[i].z <= 0.0) {
 			continue;

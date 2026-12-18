@@ -29,6 +29,10 @@ global uniform float wuifwoud_gust_phase;     // gust-front travel, METRES downw
 global uniform vec2 wuifwoud_wind_dir;        // unit XZ, rotated smoothly on the CPU
 global uniform float wuifwoud_wind_strength;  // metres of canopy-tip travel at full throw
 global uniform float wuifwoud_gust_depth;     // how far a lull drops below a gust, 0..1
+global uniform vec4 wuifwoud_push0;           // the vehicles' push points: x, z, radius m (0: empty), strength m
+global uniform vec4 wuifwoud_push1;
+global uniform vec4 wuifwoud_push2;
+global uniform vec4 wuifwoud_push3;
 
 // Gust geometry. CONSTANTS, not uniforms: the wrap period of wuifwoud_gust_phase is
 // 100 gust lengths, and a per-material uniform that drifted from it would put a

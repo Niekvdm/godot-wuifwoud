@@ -195,6 +195,12 @@ const WIND_GLOBALS := {
 	# Not wind, but the same kind of per-frame global and the same parse-order rule: the crossfade dither's frame
 	# (wf_common `wf_dither`), 0..63 while a temporal filter runs, else 0 (ForestSpawner `temporal_dither`).
 	"wuifwoud_dither_frame": [RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0],
+	# The vehicles' push points (ForestSpawner.set_push_points: x, z, radius m, strength m; radius 0 an empty slot),
+	# global so a fed point costs one write instead of one material update per live material.
+	"wuifwoud_push0": [RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4.ZERO],
+	"wuifwoud_push1": [RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4.ZERO],
+	"wuifwoud_push2": [RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4.ZERO],
+	"wuifwoud_push3": [RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4.ZERO],
 }
 
 

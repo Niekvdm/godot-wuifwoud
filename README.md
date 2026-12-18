@@ -245,7 +245,8 @@ coherent too: it comes in under the last cards crown cell by crown cell, its cro
 for every pixel, and the layer gives way to the clumps at a size rather than pixel by pixel.
 
 The crossfade dithers read the global shader uniform `wuifwoud_dither_frame` (0..63 under a temporal filter, else 0),
-registered at runtime with the wind globals when the project does not declare it.
+registered at runtime with the wind globals when the project does not declare it. The vehicles' push points
+(`set_push_points`) are the globals `wuifwoud_push0..3`, registered the same way.
 
 ## Species packs
 
