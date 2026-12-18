@@ -64,6 +64,7 @@ group_uniforms surface;
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
 // Multiplies the texture. Left at white by the spawner; a species that wants a
 // seasonal or per-band shift can tint here without a second atlas.
+uniform vec3 foliage_tint = vec3(1.0); // linear gain
 uniform vec3 albedo : source_color = vec3(1.0, 1.0, 1.0);
 uniform float roughness : hint_range(0.0, 1.0) = 0.9;
 uniform float alpha_cut : hint_range(0.0, 1.0) = 0.5;
@@ -485,7 +486,8 @@ void fragment() {
 	// Bark takes neither: a trunk is not a canopy and has its own texture already.
 	float shade = mix(1.0, ao * breakup, foliage_mask * leaf_w);
 
-	ALBEDO = tex.rgb * albedo * tint * shade;
+	vec3 gain = mix(vec3(1.0), foliage_tint, foliage_mask * leaf_w);
+	ALBEDO = tex.rgb * albedo * tint * shade * gain;
 	// Coverage (the `coverage` block): the thinned share given back, then the mips' (here, or the engine's edge).
 	float cover_k = 1.0 / mix(1.0, max(inst_keep, 0.05), thin_coverage);
 	float mip_k = 1.0 + max(textureQueryLod(albedo_tex, UV).y, 0.0) * leaf_mip_scale;
@@ -542,5 +544,5 @@ void fragment() {
 		ROUGHNESS = 1.0 - mt.a;
 	}
 	// Thin outer leaves transmit; the packed interior does not.
-	BACKLIGHT = backlight_col * mix(0.35, 1.35, crown_depth) * foliage_mask * leaf_w;
+	BACKLIGHT = backlight_col * gain * mix(0.35, 1.35, crown_depth) * foliage_mask * leaf_w;
 }

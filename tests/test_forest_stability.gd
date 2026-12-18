@@ -107,8 +107,24 @@ static func run() -> Dictionary:
 	card.shader = VA._billboard_shader_res()
 	card.set_meta(&"wf_card", true)
 	VA._live_materials.clear()
-	VA._live_materials.append_array([leaf, bark, card])
+	var saved_tints: Dictionary = VA._foliage_tints
+	var gain := Vector3(1.7, 0.8, 0.6)
+	for mat in [leaf, bark, card]:
+		mat.resource_name = "W_StabilityTree"
+	VA._register_live(leaf)
+	VA._register_live(bark)
+	var spawner = Veg.new()
+	spawner.set_foliage_tints({"W_StabilityTree": gain})
+	VA._register_live(card)
 	VA.set_alpha_to_coverage(true)
+	_chk(r, "tints reach leaves and later streamed cards across shader swaps, leaving bark alone",
+		leaf.get_shader_parameter("foliage_tint") == gain and card.get_shader_parameter("foliage_tint") == gain
+		and bark.get_shader_parameter("foliage_tint") != gain)
+	spawner.set_foliage_tints({})
+	_chk(r, "omitting a species clears its gain",
+		leaf.get_shader_parameter("foliage_tint") == Vector3.ONE and card.get_shader_parameter("foliage_tint") == Vector3.ONE)
+	spawner.free()
+	VA.set_foliage_tints(saved_tints)
 	_chk(r, "A2C on: leaves and cards on their variants, bark on the opaque shader",
 		leaf.shader == VA.wind_shader_a2c() and card.shader == VA.billboard_shader_a2c()
 		and bark.shader == VA._wind_shader_res())

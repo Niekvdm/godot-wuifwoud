@@ -303,6 +303,7 @@ Feeders are nodes extending `ForestFeeder`, added under the forest from `ForestC
 
 | Call | Does |
 |---|---|
+| `set_foliage_tints(tints: Dictionary)` | Sets linear RGB multipliers by species ID for the shared live forest, including impostors and distant canopy. Pass `{"Oak": Vector3(1.4, 0.9, 0.6)}` to warm the oak leaves. Omitted species revert to their baked colour. |
 | `set_wind(dir: Vector2, speed: float)` | Sets the wind (m/s) |
 | `apply_quality_params(p)`, `rebuild_for_quality()` | Applies a quality tier: `visibility`, `lod_bias`, `shadow_ring`, `billboard_far`, `density_scale` |
 | `set_road_segments(segs: PackedFloat64Array)` | The road corridor: 5 floats per segment, `(ax, az, bx, bz, half width)` |

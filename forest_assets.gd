@@ -356,9 +356,35 @@ static var _crown_colour_cache: Dictionary = {}
 ## Every material built here, so ONE wind feed can drive the whole island: tens of
 ## materials, not thousands, because each species shares one.
 static var _live_materials: Array = []
+## Linear RGB gains follow the live forest across pack reloads. Bake and preview materials stay neutral.
+static var _foliage_tints: Dictionary = {}
 ## Baked impostor rings are used when present. False falls every species back to the
 ## procedural silhouette, which is also what a species with no bake gets.
 static var _rings_enabled := true
+
+
+static func _register_live(sm: ShaderMaterial) -> void:
+	_live_materials.append(sm)
+	if _a2c_on:
+		_a2c_apply(sm)
+	if _foliage_tints.has(sm.resource_name):
+		_apply_tint(sm, _foliage_tints[sm.resource_name])
+
+
+static func _apply_tint(sm: ShaderMaterial, gain: Vector3) -> void:
+	if is_card_material(sm) or sm.get_shader_parameter("foliage_mask") == 1.0:
+		sm.set_shader_parameter("foliage_tint", gain)
+
+
+static func set_foliage_tints(tints: Dictionary) -> void:
+	for sm: ShaderMaterial in _live_materials:
+		if not is_instance_valid(sm):
+			continue
+		var id := sm.resource_name
+		var gain: Vector3 = tints.get(id, Vector3.ONE)
+		if gain != _foliage_tints.get(id, Vector3.ONE):
+			_apply_tint(sm, gain)
+	_foliage_tints = tints.duplicate()
 
 
 ## Drop every cache. A tool that rebuilds between areas in one process needs it: a mesh
@@ -1240,9 +1266,7 @@ static func _dress(sp, mesh: ArrayMesh, p: Dictionary, live: bool, leaf: Texture
 		sm.set_shader_parameter("crown_floor", float(p.get("crown_floor", NO_STEM)) if foliage else NO_STEM)
 		mesh.surface_set_material(si, sm)
 		if live:
-			_live_materials.append(sm)
-			if _a2c_on:
-				_a2c_apply(sm)
+			_register_live(sm)
 		if tex == null:
 			ForestLog.warn("[Vegetation] no atlas for %s surface %d: it will render black" % [name, si])
 
@@ -1511,9 +1535,7 @@ static func _billboard(mesh_name: String) -> Dictionary:
 		return {}
 	_ensure_packs()
 	var out := card_of(mesh_name, _species.get(mesh_name), p, _impostor_ring(mesh_name), _profile_of(mesh_name))
-	_live_materials.append(out["mat"])
-	if _a2c_on:
-		_a2c_apply(out["mat"])
+	_register_live(out["mat"])
 	_billboard_cache[mesh_name] = out
 	return out
 

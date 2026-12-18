@@ -85,6 +85,7 @@ uniform sampler2D impostor_normal : filter_linear_mipmap, repeat_disable;
 // constant (B. Golus, "Anti-aliased Alpha Test", 2017). 0 = plain mips.
 uniform float alpha_mip_scale : hint_range(0.0, 1.0) = 0.25;
 uniform vec4 crown_uv = vec4(0.0, 0.0, 1.0, 1.0);
+uniform vec3 foliage_tint = vec3(1.0); // linear gain
 uniform vec3 foliage : source_color = vec3(0.24, 0.29, 0.10);
 uniform vec3 trunk : source_color = vec3(0.36, 0.23, 0.12);
 uniform int profile : hint_range(0, 2) = 0;
@@ -647,6 +648,7 @@ void fragment() {
 	bool gbuf = has_ring > 0.5 && impostor_gbuffer;
 	vec3 gb_n = vec3(0.0);
 	float gb_trans = 0.0;
+	float leaf_weight = 1.0; // legacy colour-only rings lack a bark mask
 #ifdef WF_A2C
 	float a_raw = 1.0;          // the coverage before the mip scale (the alpha-to-coverage variant's ALPHA)
 	vec2 aa_uv = sil;           // and the texel coordinate its edge is measured in
@@ -712,6 +714,8 @@ void fragment() {
 		} else {
 			gb_trans = (na.b * fw.x + nb.b * fw.y + nc.b * fw.z) / wsum;
 		}
+		// Bark has zero transmission. A full leaf stores at least 0.35 / 1.35.
+		leaf_weight = smoothstep(0.0, 0.25, gb_trans);
 	} else if (has_ring > 0.5) {
 		// Baked grid: the card spans exactly the world square the bake framed, so the
 		// silhouette UV is the tile UV with no fitting. A half-texel inset keeps
@@ -760,6 +764,7 @@ void fragment() {
 			if (dot(c, c) < 1.0) a = 1.0;
 		}
 		col = mix(foliage, trunk, is_trunk);
+		leaf_weight = 1.0 - is_trunk;
 #ifdef WF_A2C
 		a_raw = a;
 		aa_uv = sil * 64.0;
@@ -798,6 +803,8 @@ void fragment() {
 	// material on the transparent pipeline: drawn after the opaque pass, sorted per band instance (one per species,
 	// not per card), blended at its edges, with the colour pass testing LESS_OR_EQUAL instead of EQUAL. Without MSAA
 	// none of that buys anything, so the cutout is a discard and the card stays opaque.
+	vec3 gain = mix(vec3(1.0), foliage_tint, leaf_weight);
+	col *= gain;
 	ROUGHNESS = 0.95;
 	if (gbuf) {
 		// The mesh's own terms, per texel: the normal it is lit with (tree space -> this
@@ -808,7 +815,7 @@ void fragment() {
 		vec3 n_w = normalize(mat3(v_inst_x, v_inst_y, cross(v_inst_x, v_inst_y)) * gb_n);
 		NORMAL = normalize((VIEW_MATRIX * vec4(n_w, 0.0)).xyz);
 		ALBEDO = col * COLOR.rgb;
-		BACKLIGHT = backlight_col * (1.35 * gb_trans);
+		BACKLIGHT = backlight_col * gain * (1.35 * gb_trans);
 	} else {
 		// ── THE CROWN DOME (pre-G-buffer bakes and the procedural fallback) ────────
 		// The card is a flat quad carrying an unshaded albedo dump, so on its own it has
@@ -828,7 +835,7 @@ void fragment() {
 		ALBEDO = col * shade * COLOR.rgb;
 		// AMBIENT ONLY: AO_LIGHT_AFFECT stays at its default 0.
 		AO = mix(1.0, shade, ao_strength);
-		BACKLIGHT = backlight_col * mix(0.35, 1.35, r);
+		BACKLIGHT = backlight_col * gain * mix(0.35, 1.35, r);
 	}
 	// A card is the crown: it reflects nothing (tree_wind's rule for foliage: the environment reflection mirrors the
 	// open sky, which a leaf in a crown does not see, and turned every shaded leaf grey-blue).

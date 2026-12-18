@@ -1719,6 +1719,9 @@ func _drain_scatter_jobs() -> void:
 
 
 func _exit_tree() -> void:
+	if _feeding_tints:
+		ForestAssets.set_foliage_tints({})
+		_feeding_tints = false
 	_drain_scatter_jobs()
 	_drain_place_jobs()
 	maps.drain()
@@ -3375,6 +3378,20 @@ var _push_sent := PackedVector4Array([Vector4(NAN, NAN, NAN, NAN), Vector4(NAN, 
 var _push_global_writes := 0
 ## The tree shaders carry two wash slots (forest_wash.gdshaderinc MAX_WASH).
 const MAX_WASHES := 2
+
+
+var _feeding_tints := false
+
+
+## Replace the shared forest's foliage colours by species id. Values are linear RGB multipliers (Vector3).
+## Omitted species return to their baked colour. The same gains reach streamed meshes, cards and the far canopy.
+func set_foliage_tints(tints: Dictionary) -> void:
+	_feeding_tints = not tints.is_empty()
+	if ForestAssets._foliage_tints == tints:
+		return
+	ForestAssets.set_foliage_tints(tints)
+	if _far != null:
+		_far.refresh_colours()
 
 
 ## The wind at the forest: a direction in the ground plane and a speed in m/s (a wind feeder sends the game's

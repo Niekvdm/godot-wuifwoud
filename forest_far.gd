@@ -354,11 +354,17 @@ func _build_palette() -> void:
 		height_of if height_of.is_valid() else Callable(ForestAssets, "species_height"))
 	for w in _palette.warnings:
 		_warn_once("palette " + w, "[Wuifwoud] the far forest: %s" % w)
-	_palette_tex = ImageTexture.create_from_image(_palette.texture_image())
+	_palette_tex = ImageTexture.create_from_image(_palette.texture_image(ForestAssets._foliage_tints))
 	for c in _cells:
 		var mi = _cells[c].get("node")
 		if mi != null and is_instance_valid(mi):
 			(mi.material_override as ShaderMaterial).set_shader_parameter("palette", _palette_tex)
+
+
+## Update the texture already bound to all cells without reading bakes or rebuilding geometry.
+func refresh_colours() -> void:
+	if _palette_tex != null:
+		_palette_tex.update(_palette.texture_image(ForestAssets._foliage_tints))
 
 
 func _rm() -> float:

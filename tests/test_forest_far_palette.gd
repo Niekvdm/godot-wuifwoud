@@ -105,6 +105,15 @@ static func run() -> Dictionary:
 	_chk(r, "the palette texture: row type × 3 + band, a colour and its cumulative weight, then the mean and the tree spacing (%s %s)" % [str(c0), str(cm)],
 		img.get_width() == 9 and img.get_height() == 768 and img.get_format() == Image.FORMAT_RGBAF
 		and _near(c0, COLOURS["A"], 0.0001) and is_equal_approx(c0.a, 0.75) and is_equal_approx(cm.a, 1.0 / sqrt(0.04)))
+	var changed: Image = p.texture_image({"A": Vector3(2.0, 0.5, 1.0)})
+	var a := Color(0.20, 0.15, 0.10)
+	_chk(r, "tints follow species and the weighted mean, preserving weights, pitch and fixed colours",
+		_near(changed.get_pixel(0, 3), a, 0.0001)
+		and _near(changed.get_pixel(1, 3), COLOURS["B"], 0.0001)
+		and _near(changed.get_pixel(8, 3), a * 0.75 + COLOURS["B"] * 0.25, 0.0001)
+		and changed.get_pixel(0, 3).a == c0.a and changed.get_pixel(8, 3).a == cm.a
+		and _near(changed.get_pixel(0, 15), fc, 0.0001)
+		and p.texture_image().get_pixel(0, 3) == c0)
 	var tab: Dictionary = p.heights_table()
 	_chk(r, "the heights table and the styles for the mesh builder",
 		tab[1] == PackedFloat32Array([20.0, 20.0, 10.0]) and p.styles()[4] == "mix")

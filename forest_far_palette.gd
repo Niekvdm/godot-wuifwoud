@@ -76,7 +76,7 @@ func styles() -> Dictionary:
 
 ## The shader's palette: RGBAF, 9 × 768, row id × 3 + band; columns 0-7 a colour (linear RGB) and its cumulative
 ## weight (A; 0 past the last), column 8 the band's mean colour and the type's tree spacing (A, metres).
-func texture_image() -> Image:
+func texture_image(tints: Dictionary = {}) -> Image:
 	var img := Image.create_empty(MAX_COLOURS + 1, 256 * 3, false, Image.FORMAT_RGBAF)
 	for id in types:
 		var t: Dictionary = types[id]
@@ -85,9 +85,16 @@ func texture_image() -> Image:
 			var row := int(id) * 3 + b
 			var cs: PackedColorArray = bd["colours"]
 			var ws: PackedFloat32Array = bd["weights"]
-			for k in cs.size():
-				img.set_pixel(k, row, Color(cs[k].r, cs[k].g, cs[k].b, ws[k]))
+			var ids: PackedStringArray = bd["species"]
 			var m: Color = bd["mean"]
+			for k in cs.size():
+				var c := cs[k]
+				if k < ids.size() and tints.has(ids[k]):
+					var gain: Vector3 = tints[ids[k]]
+					c *= Color(gain.x, gain.y, gain.z)
+					# Weights in the texture are cumulative. Adjust the band's mean by this species' share.
+					m += (c - cs[k]) * (ws[k] - (ws[k - 1] if k else 0.0))
+				img.set_pixel(k, row, Color(c.r, c.g, c.b, ws[k]))
 			img.set_pixel(MAX_COLOURS, row, Color(m.r, m.g, m.b, float(t["pitch"])))
 	return img
 
@@ -194,6 +201,7 @@ static func _band(pool: Array, seen: Dictionary, colour_of: Callable, height_of:
 	var tot := 0.0
 	for e in entries:
 		tot += float(e[0])
+	var ids := PackedStringArray()
 	var cs := PackedColorArray()
 	var ws := PackedFloat32Array()
 	var mean := Color(0.0, 0.0, 0.0)
@@ -202,12 +210,13 @@ static func _band(pool: Array, seen: Dictionary, colour_of: Callable, height_of:
 		var share := float(e[0]) / tot
 		acc += share
 		var c: Color = e[2]
+		ids.append(e[1])
 		cs.append(c)
 		ws.append(acc)
 		mean = Color(mean.r + c.r * share, mean.g + c.g * share, mean.b + c.b * share)
 	if not ws.is_empty():
 		ws[ws.size() - 1] = 1.0
-	return {"colours": cs, "weights": ws, "mean": mean, "h": hsum / hw if hw > 0.0 else 0.0}
+	return {"species": ids, "colours": cs, "weights": ws, "mean": mean, "h": hsum / hw if hw > 0.0 else 0.0}
 
 
 ## A band with no colour takes the mid band's (or the first band that has one); none when no band has one.
@@ -221,12 +230,14 @@ static func _fill_empty(bands: Array) -> void:
 		return
 	for b in bands:
 		if (b["colours"] as PackedColorArray).is_empty():
+			b["species"] = bands[src]["species"]
 			b["colours"] = bands[src]["colours"]
 			b["weights"] = bands[src]["weights"]
 			b["mean"] = bands[src]["mean"]
 
 
 static func _one_colour(b: Dictionary, c: Color) -> void:
+	b["species"] = PackedStringArray()   # explicit colour or fallback
 	b["colours"] = PackedColorArray([c])
 	b["weights"] = PackedFloat32Array([1.0])
 	b["mean"] = c
