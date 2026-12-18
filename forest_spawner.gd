@@ -3368,7 +3368,10 @@ var _fed_push := PackedVector4Array([Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, V
 var _fed_washes := PackedVector4Array()
 var _push_dirty := false
 ## What the push globals (wuifwoud_push0..3) hold, and how many writes they took (a test reads both).
-var _push_sent := PackedVector4Array([Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO])
+# What each push global was last set to. NaN = never sent by this forest: the globals are process-wide and outlive a
+# world, so a new forest's first push writes every slot (an empty one included), or a previous world's car stays.
+var _push_sent := PackedVector4Array([Vector4(NAN, NAN, NAN, NAN), Vector4(NAN, NAN, NAN, NAN),
+	Vector4(NAN, NAN, NAN, NAN), Vector4(NAN, NAN, NAN, NAN)])
 var _push_global_writes := 0
 ## The tree shaders carry two wash slots (forest_wash.gdshaderinc MAX_WASH).
 const MAX_WASHES := 2

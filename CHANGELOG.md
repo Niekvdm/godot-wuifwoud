@@ -6,7 +6,9 @@
   0 an empty slot), registered with the wind globals when the project does not declare them. They were a parameter of
   every live tree and card material, set at the feeder's 10 Hz: one material update per material on the render thread
   each time, 15-21 tree and 6-8 card updates a frame in a dense forest, the cards' for a uniform their shader does not
-  declare. A slot is written only when it changes. `set_push_points` is unchanged; `test_forest_wind` pins the rule.
+  declare. A slot is written only when it changes, and a new forest writes all four on its first push: the globals
+  outlive a world, so an empty slot would otherwise keep the previous world's car. `set_push_points` is unchanged;
+  `test_forest_wind` pins the rule.
 
 - Foliage reflects nothing. `specular_disabled` drops only the lights' highlights; Godot's environment reflection
   stayed on, and it mirrors the open sky, where a real leaf in a crown reflects other leaves (foliage is in no GI and

@@ -76,8 +76,13 @@ static func run() -> Dictionary:
 	var mat := ShaderMaterial.new()
 	VA._live_materials.append(mat)
 	vf._wind_poll = 10.0
+	var writes0: int = vf._push_global_writes
 	vf.set_push_points(PackedVector4Array([Vector4(5.0, 6.0, 3.2, 0.45)]))
 	await tree.process_frame
+	# The globals are process-wide: a new forest (menu -> map) writes every slot on its first push, or an empty slot
+	# would keep the previous world's car there for the whole session.
+	_chk(r, "a new forest's first push writes all %d slots (%d)" % [Veg.PUSH_SLOTS, vf._push_global_writes - writes0],
+		vf._push_global_writes - writes0 == Veg.PUSH_SLOTS)
 	# The push points are four global vec4s (wuifwoud_push0..3), not a parameter of every live material: at the
 	# feeder's 10 Hz that was 15-21 tree and 6-8 card material updates a frame on the render thread, the cards' for a
 	# uniform their shader does not declare.
