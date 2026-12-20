@@ -107,6 +107,7 @@ A flora profile's `types` list defines each map type:
 | `id` (1-255, unique), `name`, `style` | all | required |
 | `density_per_m2` | natural, bushes, mix | required |
 | `pitch_m` | grid | 7.0 |
+| `contained`: no plant strays off the type's own texels (a planted bed beside paving) | natural, bushes, mix | false |
 | `clump` (0-1), `understory` (0-2), `edge_wall_m`, `edge_wall_mult` (≥1), `dead_frac` | natural | 0, 0.35, 0, 1, 0.03 |
 | `pools` (`{coast, mid, high}` → pool names), `dead` (band → dead pool names) | natural | the band names |
 | `bush_pool` | all | `"bush"` |

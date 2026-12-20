@@ -111,6 +111,7 @@ bool WfTables::build(const Dictionary &p_d) {
 		t.wall_m = td.get("wall_m", 0.0);
 		t.dead_frac = td.get("dead_frac", 0.0);
 		t.tree_share = td.get("tree_share", 0.6);
+		t.contained = td.get("contained", false);
 		String why;
 		if (t.id < 1 || t.id > 255) {
 			why = "an id outside 1-255";

@@ -250,6 +250,15 @@ void scatter_type(Ctx &c, const Type &t, double p_x0, double p_z0, double p_x1, 
 			if (!grid) {
 				px += ((double)u01(sd, S_JIT_X) - 0.5) * pitch * 0.9;
 				pz += ((double)u01(sd, S_JIT_Z) - 0.5) * pitch * 0.9;
+				// A planted bed: a jitter that leaves it is drawn back toward the cell's centre, which lies in it.
+				for (int k = 0; t.contained && k < 3; k++) {
+					const int32_t at = c.view.texel(px, pz);
+					if (at >= 0 && (at & 0xFF) == t.id) {
+						break;
+					}
+					px = k == 2 ? x : (px + x) * 0.5;
+					pz = k == 2 ? z : (pz + z) * 0.5;
+				}
 			}
 			if (natural && c.wood_on) {
 				const uint64_t wk = wood_key(cell_of(px, WOOD_CELL), cell_of(pz, WOOD_CELL));

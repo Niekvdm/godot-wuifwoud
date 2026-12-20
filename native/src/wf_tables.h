@@ -37,6 +37,7 @@ struct Type {
 	double wall_m = 0.0; // how far from a road a natural type's edge stands as a wall; 0: no wall
 	double dead_frac = 0.0;
 	double tree_share = 0.6;
+	bool contained = false; // a plant's jitter never takes it off its own type's texels
 	Pool bush, pool, tree, tree_young, tree_mature;
 	Pool bands[3], young[3], mature[3], dead[3];
 };
@@ -68,7 +69,7 @@ public:
 	WfTables();
 
 	// From {"species": PackedStringArray, "bush": PackedByteArray, "trunk": PackedFloat32Array, "types": [{"id", "style"
-	// (0 natural, 1 bushes, 2 grid, 3 mix), "pitch", "clump", "understory", "wall_m", "dead_frac", "tree_share",
+	// (0 natural, 1 bushes, 2 grid, 3 mix), "pitch", "clump", "understory", "wall_m", "dead_frac", "tree_share", "contained",
 	// "pools": {name: [PackedInt32Array, PackedFloat32Array]}}]}; pool names: bush, pool, tree, tree_young, tree_mature,
 	// band_0..2, young_0..2, mature_0..2, dead_0..2 (coast, mid, high). False, with error(), on a malformed input: the
 	// tables are then empty.

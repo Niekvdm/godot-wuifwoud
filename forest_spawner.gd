@@ -1318,7 +1318,8 @@ func _build_tables() -> void:
 			"clump": float(t["clump"]), "understory": float(t["understory"]),
 			"wall_m": float(t["edge_wall_m"]) if float(t["edge_wall_mult"]) > 1.0 else 0.0,
 			"dead_frac": float(t["dead_frac"]),
-			"tree_share": float(t.get("tree_share", ForestTypesRes.DEFAULT_TREE_SHARE)), "pools": pools})
+			"tree_share": float(t.get("tree_share", ForestTypesRes.DEFAULT_TREE_SHARE)),
+			"contained": bool(t.get("contained", false)), "pools": pools})
 	_tables = core.make_tables({"species": names, "bush": bush, "trunk": trunk, "types": types})
 	if str(_tables.error()) != "":
 		ForestLog.error("[Wuifwoud] the forest's native tables: %s; nothing grows" % _tables.error())

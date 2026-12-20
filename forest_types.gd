@@ -105,6 +105,7 @@ func _one(e, species: Dictionary, dead: Dictionary, is_young: Callable, is_matur
 		t["density"] = dn
 		t["pitch"] = 1.0 / sqrt(dn)
 	t["clump"] = clampf(float(d.get("clump", 0.0)), 0.0, 1.0)
+	t["contained"] = bool(d.get("contained", false))
 	t["understory"] = clampf(float(d.get("understory", DEFAULT_UNDERSTORY)), 0.0, 2.0)
 	t["edge_wall_m"] = float(d.get("edge_wall_m", 0.0))
 	t["edge_wall_mult"] = maxf(float(d.get("edge_wall_mult", 1.0)), 1.0)

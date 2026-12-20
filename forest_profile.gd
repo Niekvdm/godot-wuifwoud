@@ -542,6 +542,8 @@ func set_value(id: int, key: String, value) -> String:
 			t[key] = float(value)
 		"clump", "dead_frac", "tree_share":
 			t[key] = clampf(float(value), 0.0, 1.0)
+		"contained":
+			t[key] = bool(value)
 		"understory":
 			t[key] = clampf(float(value), 0.0, 2.0)
 		"edge_wall_m":

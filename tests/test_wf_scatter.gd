@@ -59,9 +59,9 @@ static func _map(w: int, px: Array, patch := Rect2i(), ppx := [0, 0, 0, 0]) -> I
 
 
 ## A spawner on a profile of a natural Wood (clump `clump`) and a 7 m Orchard, its maps configured for 256 m regions.
-static func _spawner(clump := 0.0, with_orchard := true):
+static func _spawner(clump := 0.0, with_orchard := true, contained := false):
 	var types := [{"id": 1, "name": "Wood", "style": "natural", "density_per_m2": 0.04, "understory": 0.0,
-		"dead_frac": 0.0, "clump": clump}]
+		"dead_frac": 0.0, "clump": clump, "contained": contained}]
 	if with_orchard:
 		types.append({"id": 2, "name": "Orchard", "style": "grid", "pitch_m": 7.0})
 	var f := FileAccess.open(PROFILE_PATH, FileAccess.WRITE)
@@ -113,6 +113,14 @@ static func run() -> Dictionary:
 		wood.size() > 500 and wood.all(func(p): return (p["p"] as Vector2).x < 128.0 + 0.45 * 5.0)
 		and orch.size() == 703 and orch.all(func(p): return ((p["p"] as Vector2).x >= 128.0
 			and is_equal_approx(fposmod((p["p"] as Vector2).x - 3.5, 7.0), 0.0))))
+	var vkept = _spawner(0.0, false, true)
+	spawners.append(vkept)
+	vkept.maps.adopt(Vector2i(0, 0), _map(256, [1, 255, 128, 0], Rect2i(128, 0, 128, 256), [0, 255, 128, 0]))
+	var kept := _pts(WfPoints.scatter(vkept, all, [Vector2i(0, 0)]))
+	_chk(r, "a contained type: as many plants, none off its own texels (%d; uncontained %d stray)" % [kept.size(),
+		wood.filter(func(p): return (p["p"] as Vector2).x >= 128.0).size()],
+		kept.size() == wood.size() and kept.all(func(p): return (p["p"] as Vector2).x < 128.0)
+		and wood.any(func(p): return (p["p"] as Vector2).x >= 128.0))
 	var stray: Dictionary = vp._scatter_job(all, false, [Vector2i(0, 0)], [])
 	stray["view"] = {Vector2i(0, 0): {"w": 256, "data": _map(256, [9, 255, 128, 0]).get_data()}}
 	stray["blocks"] = {Vector2i(0, 0): PackedInt32Array([9]), Vector2i(1, 1): PackedInt32Array([9])}
