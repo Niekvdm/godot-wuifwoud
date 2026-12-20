@@ -128,6 +128,14 @@ static func run() -> Dictionary:
 	_chk(r, "a type the profile lacks grows nothing, even where a block names it (%d)" % Veg.point_count(stray["pts"]),
 		Veg.point_count(stray["pts"]) == 0 and str(stray["pts"]["error"]) == "")
 
+	# ── a contained type's bed beside a road: kept off the road by a single tree's margin, not the map's ──
+	vkept.road_margin = 3.0
+	vkept.item_road_margin = 0.0
+	vkept.set_road_segments(PackedFloat64Array([60.0, 0.0, 60.0, 256.0, 2.0]))
+	var by_road := _pts(WfPoints.scatter(vkept, all, [Vector2i(0, 0)])).map(func(p): return absf((p["p"] as Vector2).x - 60.0))
+	_chk(r, "a contained type grows up to the road's corridor (%d plants within its margin, none within 2 m)" % by_road.filter(
+		func(d): return d < 5.0).size(), by_road.all(func(d): return d >= 2.0) and by_road.any(func(d): return d < 4.0))
+
 	# ── roads win: a map tree by road_margin, a single tree by its own margin ──
 	var vr = _spawner()
 	spawners.append(vr)

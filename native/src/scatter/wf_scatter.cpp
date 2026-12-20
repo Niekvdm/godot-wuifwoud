@@ -216,6 +216,7 @@ struct Ctx {
 	bool bb = false;
 	bool wood_on = false;
 	float quality = 1.0f;
+	double item_margin = 0.0;
 	int64_t forest_seed = 0;
 	std::unordered_map<uint64_t, int32_t> wood;
 	std::vector<uint64_t> wood_order;
@@ -230,7 +231,8 @@ void scatter_type(Ctx &c, const Type &t, double p_x0, double p_z0, double p_x1, 
 	const bool grid = t.style == STYLE_GRID;
 	const bool natural = t.style == STYLE_NATURAL;
 	const double pitch = t.pitch;
-	const double road_m = c.roads.roads != nullptr ? c.roads.roads->margin() : 0.0;
+	// (a contained type is a bed drawn where it belongs, beside the road too: the corridor only, as a single tree's)
+	const double road_m = t.contained ? c.item_margin : c.roads.roads != nullptr ? c.roads.roads->margin() : 0.0;
 	const int64_t gz0 = (int64_t)std::ceil(p_z0 / pitch - 0.5);
 	const int64_t gz1 = (int64_t)std::ceil(p_z1 / pitch - 0.5) - 1;
 	const int64_t gx0 = (int64_t)std::ceil(p_x0 / pitch - 0.5);
@@ -371,6 +373,7 @@ Dictionary wf::scatter_cell(const Dictionary &p_job) {
 	c.quality = (float)(double)params.get("quality", 1.0);
 	c.forest_seed = params.get("seed", 0);
 	const double item_margin = params.get("item_margin", 0.0);
+	c.item_margin = item_margin;
 
 	// Block by block (ForestMaps.BLOCK_M), each type only where the summary has it.
 	const Dictionary blocks = p_job.get("blocks", Dictionary());

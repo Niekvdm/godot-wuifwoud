@@ -3,7 +3,8 @@
 ## Unreleased
 
 - A forest type may be `contained`: a plant's random offset (up to 0.45 of the pitch each way) never takes it off the
-  type's own texels, so a bush in a bed stays out of the paving beside it. Off by default: every stand is as before.
+  type's own texels, so a bush in a bed stays out of the paving beside it, and a bed beside a road keeps
+  `item_road_margin` from it (a single tree's), not `road_margin`. Off by default: every stand is as before.
 
 - A single tree or a row may carry its own height (`y`, metres, in `trees.json`; a GeoJSON feature's `y` property on an
   import): plants in a planter or on a roof, where the ground is not what they stand on. Neither the sea line nor the
