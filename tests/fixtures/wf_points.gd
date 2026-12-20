@@ -33,16 +33,19 @@ static func decode(pts, tables) -> Array:
 			var sp: int = info[2 * i + 1]
 			pt["item"] = true
 			pt["species"] = names[sp] if sp >= 0 and sp < names.size() else ""
+			if d.has("y") and not is_nan(d["y"][i]):
+				pt["y"] = d["y"][i]
 		out.append(pt)
 	return out
 
 
-## Dictionaries ({"p", "type", "seed", "role"; optional "mrole", "age", "item", "species"}) as packed points.
+## Dictionaries ({"p", "type", "seed", "role"; optional "mrole", "age", "item", "species", "y"}) as packed points.
 static func encode(list: Array, tables) -> Dictionary:
 	var pos := PackedFloat32Array()
 	var info := PackedInt32Array()
 	var seeds := PackedInt64Array()
 	var ages := PackedFloat32Array()
+	var ys := PackedFloat32Array()
 	for pt in list:
 		var p: Vector2 = pt["p"]
 		var role := ROLES.find(str(pt.get("role", "tree")))
@@ -55,7 +58,8 @@ static func encode(list: Array, tables) -> Dictionary:
 		info.append(int(tables.species_index(sp)) if sp != "" else -1)
 		seeds.append(int(pt["seed"]))
 		ages.append(float(pt.get("age", 0.0)))
-	return {"n": list.size(), "pos": pos, "info": info, "seed": seeds, "age": ages}
+		ys.append(float(pt.get("y", NAN)))
+	return {"n": list.size(), "pos": pos, "info": info, "seed": seeds, "age": ages, "y": ys}
 
 
 ## A place job's instances: each mesh tier instance {"mesh", "xf", "color", "card": false, "key": its slot's

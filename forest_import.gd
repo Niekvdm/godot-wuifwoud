@@ -409,19 +409,22 @@ static func items_of(features: Array, rules: Array, zones: Array) -> Dictionary:
 				var pieces: Array = res["pieces"]
 				for qi in pieces.size():
 					var kk := ("%s~%d" % [k, qi + 1]) if bool(res["cut"]) else k
-					_add_item(out, seen, kk, _item_of(rule, "row", pieces[qi]))
+					_add_item(out, seen, kk, _item_of(rule, "row", pieces[qi], props))
 			elif not in_zones(parts[pi], zones):
-				_add_item(out, seen, k, _item_of(rule, "tree", parts[pi]))
+				_add_item(out, seen, k, _item_of(rule, "tree", parts[pi], props))
 	return out
 
 
-## An item as a rule makes it (no id yet).
-static func _item_of(rule: Dictionary, kind: String, geo) -> Dictionary:
+## An item as a rule makes it (no id yet). A feature may carry its own height (`y`, metres: plants in a planter or on
+## a roof, where the ground is not what they stand on) and its own `wf_species`, over the rule's.
+static func _item_of(rule: Dictionary, kind: String, geo, props: Dictionary = {}) -> Dictionary:
 	var row := kind == "row"
 	var it := {"kind": kind, "type": int(rule["type"]), "age": clampf(float(rule.get("age", 0.0)), -1.0, 1.0),
-		"species": str(rule.get("species", "")),
+		"species": str(props.get("wf_species", rule.get("species", ""))),
 		"clear_m": float(rule.get("clear_m", ForestTreesRes.ROW_CLEAR_M if row else ForestTreesRes.TREE_CLEAR_M)),
 		"edited": false}
+	if typeof(props.get("y")) in [TYPE_INT, TYPE_FLOAT]:
+		it["y"] = float(props["y"])
 	if row:
 		it["points"] = geo
 		it["spacing_m"] = maxf(float(rule.get("spacing_m", ForestTreesRes.SPACING_M)), ForestTreesRes.MIN_SPACING_M)

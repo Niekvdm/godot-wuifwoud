@@ -1621,6 +1621,7 @@ static func _pack_items(job: Dictionary, items: Array) -> void:
 	var types := PackedInt32Array()
 	var ages := PackedFloat32Array()
 	var species := PackedStringArray()
+	var heights := PackedFloat32Array()
 	for t in ForestTreesRes.trees_in(items, job["rect"], int(job["params"]["seed"])):
 		var it: Dictionary = t["item"]
 		var p: Vector2 = t["p"]
@@ -1630,6 +1631,7 @@ static func _pack_items(job: Dictionary, items: Array) -> void:
 		types.append(int(it["type"]))
 		ages.append(float(it["age"]))
 		species.append(str(it.get("species", "")))
+		heights.append(float(it.get("y", NAN)))
 	var clear := PackedFloat32Array()
 	for it in items:
 		var r := float(it["clear_m"])
@@ -1647,6 +1649,7 @@ static func _pack_items(job: Dictionary, items: Array) -> void:
 	job["item_type"] = types
 	job["item_age"] = ages
 	job["item_species"] = species
+	job["item_y"] = heights
 	job["clear"] = clear
 
 
@@ -1789,7 +1792,8 @@ func _scatter_job(rect: Rect2, bb_tier: bool, locs: Array, items: Array) -> Dict
 		"tables": _tables_now(), "roads": _roads,
 		"params": {"seed": forest_seed, "quality": _quality_density_scale, "wood": clutter_enabled,
 			"item_margin": item_road_margin},
-		"task": -1, "us": 0, "items_n": 0, "error": "", "item_pos": PackedFloat32Array(), "item_seed": PackedInt64Array(),
+		"task": -1, "us": 0, "items_n": 0, "error": "", "item_pos": PackedFloat32Array(), "item_y": PackedFloat32Array(),
+		"item_seed": PackedInt64Array(),
 		"item_type": PackedInt32Array(), "item_age": PackedFloat32Array(), "item_species": PackedStringArray(),
 		"clear": PackedFloat32Array()}
 

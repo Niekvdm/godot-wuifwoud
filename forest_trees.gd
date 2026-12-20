@@ -32,7 +32,7 @@ const NUDGE_ALONG := 0.1
 ## How far a row's tree is nudged across the row at most (m).
 const NUDGE_ACROSS_M := 0.3
 ## An item's keys as the file writes them.
-const ORDER := ["id", "kind", "at", "points", "type", "age", "species", "spacing_m", "clear_m", "source", "edited"]
+const ORDER := ["id", "kind", "at", "points", "y", "type", "age", "species", "spacing_m", "clear_m", "source", "edited"]
 
 ## The file; "" for none (tests)
 var path := ""
@@ -446,6 +446,7 @@ static func normalise(e, at: int, errs: PackedStringArray) -> Dictionary:
 	var sp = d.get("species", "")
 	var spacing = d.get("spacing_m", SPACING_M)
 	var clear = d.get("clear_m", ROW_CLEAR_M if row else TREE_CLEAR_M)
+	var y = d.get("y")
 	var src = d.get("source")
 	var ed = d.get("edited", false)
 	if why != "":
@@ -460,6 +461,8 @@ static func normalise(e, at: int, errs: PackedStringArray) -> Dictionary:
 		why = "spacing_m must be 1 or more"
 	elif not _num(clear) or float(clear) < 0.0:
 		why = "clear_m must be 0 or more"
+	elif y != null and not _num(y):
+		why = "y must be a height in metres"
 	elif src != null and typeof(src) != TYPE_STRING:
 		why = "source must be text"
 	elif typeof(ed) != TYPE_BOOL:
@@ -467,6 +470,8 @@ static func normalise(e, at: int, errs: PackedStringArray) -> Dictionary:
 	if why != "":
 		errs.append("item %d: %s: dropped" % [id, why])
 		return {}
+	if y != null:
+		out["y"] = float(y)
 	out["type"] = int(ty)
 	out["age"] = float(age)
 	out["species"] = str(sp)
@@ -489,7 +494,7 @@ static func rounded(it: Dictionary) -> Dictionary:
 		for p in (it["points"] as PackedVector2Array):
 			pts.append(Vector2(_r(p.x), _r(p.y)))
 		it["points"] = pts
-	for k in ["age", "spacing_m", "clear_m"]:
+	for k in ["y", "age", "spacing_m", "clear_m"]:
 		if it.has(k):
 			it[k] = _r(float(it[k]))
 	return it
@@ -507,6 +512,8 @@ static func written(it: Dictionary) -> Dictionary:
 	else:
 		var a: Vector2 = it["at"]
 		out["at"] = [_r(a.x), _r(a.y)]
+	if it.has("y"):
+		out["y"] = _r(float(it["y"]))
 	out["type"] = it["type"]
 	if _r(float(it.get("age", 0.0))) != 0.0:
 		out["age"] = _r(float(it["age"]))

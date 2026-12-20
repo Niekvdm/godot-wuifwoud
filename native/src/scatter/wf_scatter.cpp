@@ -192,15 +192,17 @@ struct Points {
 	std::vector<int32_t> info;
 	std::vector<int64_t> seed;
 	std::vector<float> age;
+	std::vector<float> y; // an item's own height (a planter, a roof bed); NAN: the ground's
 
 	void add(double p_x, double p_z, int32_t p_type, uint64_t p_seed, uint8_t p_role, uint8_t p_mrole, float p_age,
-			int32_t p_species, bool p_item) {
+			int32_t p_species, bool p_item, float p_y = NAN) {
 		pos.push_back((float)p_x);
 		pos.push_back((float)p_z);
 		info.push_back(p_type | ((int32_t)p_role << 8) | ((int32_t)p_mrole << 12) | ((p_item ? 1 : 0) << 16));
 		info.push_back(p_species);
 		seed.push_back((int64_t)p_seed);
 		age.push_back(p_age);
+		y.push_back(p_y);
 	}
 	int64_t size() const { return (int64_t)seed.size(); }
 };
@@ -318,6 +320,7 @@ Dictionary result(const Points &p_out, int64_t p_items, const PackedInt32Array &
 	r["info"] = packed<int32_t, PackedInt32Array>(p_out.info);
 	r["seed"] = packed<int64_t, PackedInt64Array>(p_out.seed);
 	r["age"] = packed<float, PackedFloat32Array>(p_out.age);
+	r["y"] = packed<float, PackedFloat32Array>(p_out.y);
 	r["items_n"] = p_items;
 	r["wood"] = p_wood;
 	r["error"] = p_error;
@@ -392,8 +395,9 @@ Dictionary wf::scatter_cell(const Dictionary &p_job) {
 	const PackedInt32Array itype = p_job.get("item_type", PackedInt32Array());
 	const PackedFloat32Array iage = p_job.get("item_age", PackedFloat32Array());
 	const PackedStringArray isp = p_job.get("item_species", PackedStringArray());
+	const PackedFloat32Array iy = p_job.get("item_y", PackedFloat32Array()); // absent: every item on the ground
 	const int64_t ni = iseed.size();
-	if (ipos.size() != ni * 2 || itype.size() != ni || iage.size() != ni || isp.size() != ni) {
+	if ((!iy.is_empty() && iy.size() != ni) || ipos.size() != ni * 2 || itype.size() != ni || iage.size() != ni || isp.size() != ni) {
 		return result(none, 0, PackedInt32Array(), "the items' arrays differ in length");
 	}
 	int64_t items_n = 0;
@@ -404,7 +408,8 @@ Dictionary wf::scatter_cell(const Dictionary &p_job) {
 			continue;
 		}
 		const int32_t sp = isp[i].is_empty() ? -1 : c.tables->find(isp[i]);
-		c.out.add(x, z, itype[i], (uint64_t)iseed[i], c.bb ? R_BB : R_TREE, R_TREE, iage[i], sp, true);
+		c.out.add(x, z, itype[i], (uint64_t)iseed[i], c.bb ? R_BB : R_TREE, R_TREE, iage[i], sp, true,
+				iy.is_empty() ? NAN : iy[i]);
 		items_n++;
 	}
 

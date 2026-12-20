@@ -134,6 +134,14 @@ static func run() -> Dictionary:
 		on_band, on_cliff, items_band, items_cliff],
 		absf(float(on_band) / 400.0 - 0.5) < 0.1 and on_cliff == 0 and items_band == 400 and items_cliff == 0)
 
+	var raised := item.duplicate()
+	raised["y"] = 15.5
+	var on_roof: Array = WfPoints.instances(WfPoints.place(vp, _many(20, raised), cliff, 64))
+	var over_sea: Array = WfPoints.instances(WfPoints.place(vp, _many(20, raised), _flat(vp.sea_level - 5.0), 64))
+	_chk(r, "an item with its own height stands at it, over a cliff and over the sea alike (%d, %d)" % [on_roof.size(), over_sea.size()],
+		on_roof.size() == 20 and over_sea.size() == 20
+		and (on_roof + over_sea).all(func(i): return absf(i["xf"].origin.y - 15.45) < 1.0e-3))
+
 	var stray := tree.duplicate()
 	stray["type"] = 9
 	_chk(r, "a type the profile lacks grows nothing", _meshes(WfPoints.place(vp, _many(20, stray), _flat(50.0), 64)).is_empty())

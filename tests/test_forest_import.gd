@@ -275,6 +275,15 @@ static func run() -> Dictionary:
 		and is_equal_approx(float(its[1][1]["age"]), 0.5) and its[1][1]["clear_m"] == 3.0
 		and io["invalid"] == {"LineString": 1} and is_equal_approx(float(io["unmatched_lines"].get("kind=fence", 0.0)), 30.0)
 		and io["unmatched_points"] == {"kind=bench": 1} and ImportRes.shapes_of(lf, irules, [])["skipped"].is_empty())
+	var yf := _point("tree", 13, [5, 5])
+	yf["properties"]["y"] = 15.5
+	yf["properties"]["wf_species"] = "W_Plum"
+	var yi: Dictionary = ImportRes.items_of([yf, _point("tree", 14, [6, 6])], irules, [])["items"][0][1]
+	var yw: Dictionary = preload("res://addons/wuifwoud/forest_trees.gd").written(yi.merged({"id": 1}))
+	_chk(r, "a feature's own height and species go on its tree, and into the file; a feature without stays on the ground (%s)" % str(yw),
+		yi["y"] == 15.5 and yi["species"] == "W_Plum" and yw["y"] == 15.5
+		and preload("res://addons/wuifwoud/forest_trees.gd").normalise(yw, 0, PackedStringArray())["y"] == 15.5
+		and not ImportRes.items_of([_point("tree", 14, [6, 6])], irules, [])["items"][0][1].has("y"))
 	var kf := [_line("tree_row", 20, [[[0, 0], [9, 0]], [[0, 5], [9, 5]]], true), _line("tree_row", 21, [[0, 9], [9, 9]]),
 		_line("tree_row", 21, [[0, 12], [9, 12]]), _line("tree_row", null, [[0, 15], [9, 15]])]
 	var ko: Dictionary = ImportRes.items_of(kf, irules, [])

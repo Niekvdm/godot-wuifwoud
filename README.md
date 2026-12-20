@@ -145,6 +145,8 @@ godot --headless --script res://addons/wuifwoud/tools/import_forest.gd -- --mapp
 - A rule matches when every key of its `match` matches (one value or a list); the first matching rule wins.
 - `density` (0-1) and `age` (−1…1) set G and B; type 0 means nothing grows.
 - Exclusion zones (schema `vegetation_exclusions/1`) clear everything under them.
+- A point or line feature may carry its own height (`"y"`, metres: a planter, a roof bed) and species
+  (`"wf_species"`, over its rule's).
 - An import rewrites every map but keeps texels painted by hand; `--discard-painted` overwrites them. The maps change
   all at once at the end; Cancel or an error leaves them as they were.
 - The report lists the area per type and every unmatched property value.

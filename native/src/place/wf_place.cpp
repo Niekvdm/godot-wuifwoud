@@ -328,7 +328,8 @@ Dictionary wf::place_cell(const Dictionary &p_job) {
 	const PackedInt32Array info = pts.get("info", PackedInt32Array());
 	const PackedInt64Array seeds = pts.get("seed", PackedInt64Array());
 	const PackedFloat32Array ages = pts.get("age", PackedFloat32Array());
-	if (n < 0 || pos.size() != n * 2 || info.size() != n * 2 || seeds.size() != n || ages.size() != n) {
+	const PackedFloat32Array own_y = pts.get("y", PackedFloat32Array()); // an item's own height, NAN: the ground's
+	if (n < 0 || (!own_y.is_empty() && own_y.size() != n) || pos.size() != n * 2 || info.size() != n * 2 || seeds.size() != n || ages.size() != n) {
 		return failed("the points' arrays differ in length");
 	}
 	Ground ground;
@@ -363,7 +364,10 @@ Dictionary wf::place_cell(const Dictionary &p_job) {
 	for (int64_t i = 0; i < n; i++) {
 		const double x = pos[2 * i];
 		const double z = pos[2 * i + 1];
-		const double h = ground.height(x, z);
+		// An item with its own height stands on something built (a planter, a roof bed): neither the ground under it
+		// nor its slope says anything about it.
+		const bool own = !own_y.is_empty() && !std::isnan(own_y[i]);
+		const double h = own ? (double)own_y[i] : ground.height(x, z);
 		if (std::isnan(h) || h < sea) {
 			continue;
 		}
@@ -371,7 +375,7 @@ Dictionary wf::place_cell(const Dictionary &p_job) {
 		const uint64_t sd = (uint64_t)seeds[i];
 		const bool item = ((f >> 16) & 1) != 0;
 		// SLOPE: a cliff carries rock, not forest, and the band below the cut THINS (a hillside does not end at a line).
-		const double slope = ground.slope(x, z, h);
+		const double slope = own ? 0.0 : ground.slope(x, z, h);
 		if (slope >= 0.0) {
 			if (slope > SLOPE_MAX) {
 				continue;

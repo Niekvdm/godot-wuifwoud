@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A single tree or a row may carry its own height (`y`, metres, in `trees.json`; a GeoJSON feature's `y` property on an
+  import): plants in a planter or on a roof, where the ground is not what they stand on. Neither the sea line nor the
+  slope cut applies to it. A feature's `wf_species` pins its species over its rule's. Items without either are as before.
+
 - The vehicles' push points are four global shader uniforms, `wuifwoud_push0..3` (x, z, radius m, strength m; radius
   0 an empty slot), registered with the wind globals when the project does not declare them. They were a parameter of
   every live tree and card material, set at the feeder's 10 Hz: one material update per material on the render thread
