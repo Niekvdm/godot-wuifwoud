@@ -135,7 +135,8 @@ static func polygons_of(geom: Dictionary):
 ## Every feature as paint shapes in PAINT ORDER (the last rule first, so the first rule ends on top; the exclusion
 ## zones last of all) with the report's tallies: {"shapes": [{"rings", "bbox", "px"}], "unmatched": {"k=v": m²},
 ## "skipped": {geometry type: count}} (a type that is neither a polygon nor an item's).
-static func shapes_of(features: Array, rules: Array, zones: Array) -> Dictionary:
+## `soft` zones paint after the ordinary rules and before the rules marked "over_soft"; `zones` (hard) last of all.
+static func shapes_of(features: Array, rules: Array, zones: Array, soft: Array = []) -> Dictionary:
 	var key_list := _rule_keys(rules)
 	var by_rule := []
 	by_rule.resize(rules.size())
@@ -163,10 +164,16 @@ static func shapes_of(features: Array, rules: Array, zones: Array) -> Dictionary
 			if not (rings as Array).is_empty():
 				by_rule[ri].append(rings)
 	var shapes := []
-	for ri in range(rules.size() - 1, -1, -1):
-		var px := texel_of(rules[ri])
-		for rings in by_rule[ri]:
-			shapes.append({"rings": rings, "bbox": _bbox(rings), "px": px})
+	for over in [false, true]:
+		if over:
+			for z in soft:
+				shapes.append({"rings": [z], "bbox": _bbox([z]), "px": PackedByteArray(ForestMapsRes.NONE_PX)})
+		for ri in range(rules.size() - 1, -1, -1):
+			if bool((rules[ri] as Dictionary).get("over_soft", false)) != over:
+				continue
+			var px := texel_of(rules[ri])
+			for rings in by_rule[ri]:
+				shapes.append({"rings": rings, "bbox": _bbox(rings), "px": px})
 	for z in zones:
 		shapes.append({"rings": [z], "bbox": _bbox([z]), "px": PackedByteArray(ForestMapsRes.NONE_PX)})
 	return {"shapes": shapes, "unmatched": unmatched, "skipped": skipped}
@@ -370,7 +377,8 @@ static func _round_coords(c):
 ## type, age, spacing_m, clear_m and species; type 0 skips. A point in an exclusion zone is skipped; a row is cut at the
 ## zones' edges, its pieces keyed k~1, k~2, …; a Multi geometry's parts k#0, k#1, …; a key seen again k^2, k^3, ….
 ## Pure.
-static func items_of(features: Array, rules: Array, zones: Array) -> Dictionary:
+static func items_of(features: Array, rules: Array, zones: Array, soft: Array = []) -> Dictionary:
+	var all_zones := zones + soft   # (an ordinary rule's items keep out of both; an "over_soft" rule's out of the hard)
 	var key_list := _rule_keys(rules)
 	var out := {"items": [], "unmatched_lines": {}, "unmatched_points": {}, "invalid": {}, "cut": 0, "dups": 0}
 	var seen := {}
@@ -398,19 +406,20 @@ static func items_of(features: Array, rules: Array, zones: Array) -> Dictionary:
 		var rule: Dictionary = rules[ri]
 		if int(rule.get("type", 0)) == 0:
 			continue
+		var zs: Array = zones if bool(rule.get("over_soft", false)) else all_zones
 		var base := key_of(props, geom)
 		var multi := gt.begins_with("Multi")
 		for pi in (parts as Array).size():
 			var k := ("%s#%d" % [base, pi]) if multi else base
 			if line:
-				var res := cut_line(parts[pi], zones)
+				var res := cut_line(parts[pi], zs)
 				if bool(res["cut"]):
 					out["cut"] = int(out["cut"]) + 1
 				var pieces: Array = res["pieces"]
 				for qi in pieces.size():
 					var kk := ("%s~%d" % [k, qi + 1]) if bool(res["cut"]) else k
 					_add_item(out, seen, kk, _item_of(rule, "row", pieces[qi], props))
-			elif not in_zones(parts[pi], zones):
+			elif not in_zones(parts[pi], zs):
 				_add_item(out, seen, k, _item_of(rule, "tree", parts[pi], props))
 	return out
 

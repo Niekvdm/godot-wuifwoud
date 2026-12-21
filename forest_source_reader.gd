@@ -119,7 +119,7 @@ static func _stamp(path: String) -> String:
 ## A mapping's files, read (a worker runs it): see `files`.
 static func read_files(m: Dictionary) -> Dictionary:
 	var out := {"errors": [], "features": [], "scan": {"areas": {}, "lengths": {}, "points": {}, "counts": {},
-		"features": 0}, "kinds": {}, "world": false, "zones": [], "zone_counts": [], "meta": {}, "sources": []}
+		"features": 0}, "kinds": {}, "world": false, "zones": [], "soft_zones": [], "zone_counts": [], "meta": {}, "sources": []}
 	var srcs := ForestImportRes.sources_of(m)
 	if srcs.is_empty():
 		out["errors"].append("no source file chosen")
@@ -159,7 +159,8 @@ static func read_files(m: Dictionary) -> Dictionary:
 		else:
 			zerr.append("%s: no such exclusions file" % zf)
 		out["errors"].append_array(zerr)
-		out["zones"].append_array(ex.rings())
+		out["zones"].append_array(ex.rings_of(false))
+		out["soft_zones"].append_array(ex.rings_of(true))
 		out["zone_counts"].append(ex.size() if zerr.is_empty() else -1)
 	var dd := str(m.get("data_directory", ""))
 	out["meta"] = ForestImportRes.region_meta(dd) if dd != "" else {}
@@ -178,7 +179,7 @@ static func rule_read(f: Dictionary, p_rules: Array) -> Dictionary:
 		safe.append(rl if good else {"match": {"\u0001never": "\u0001"}, "type": 0})
 	var feats: Array = f.get("features", [])
 	var zones: Array = f.get("zones", [])
-	var sh := ForestImportRes.shapes_of(feats, safe, zones)
+	var sh := ForestImportRes.shapes_of(feats, safe, zones, f.get("soft_zones", []))
 	var m2 := []
 	var lm := []
 	var pn := []

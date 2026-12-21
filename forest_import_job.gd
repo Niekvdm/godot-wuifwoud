@@ -167,6 +167,7 @@ func _work() -> void:
 		if typeof(fl) == TYPE_ARRAY:
 			feats.append_array(fl)
 	var zones: Array = []
+	var soft: Array = []   # the soft zones (ForestExclusions.rings_of(true)): under the "over_soft" rules
 	for zf in mapping.get("exclusions", []):
 		if not FileAccess.file_exists(str(zf)):
 			out["errors"] = ["%s: no such exclusions file" % zf]
@@ -177,7 +178,8 @@ func _work() -> void:
 		if not zerr.is_empty():
 			out["errors"] = zerr
 			return
-		zones.append_array(ex.rings())
+		zones.append_array(ex.rings_of(false))
+		soft.append_array(ex.rings_of(true))
 	var m := meta if not meta.is_empty() else ForestImportRes.region_meta(str(mapping["data_directory"]))
 	if m.is_empty():
 		out["errors"] = ["%s holds no Terrain3D region file" % mapping["data_directory"]]
@@ -193,7 +195,7 @@ func _work() -> void:
 	var rs := int(m["region_size"])
 	var w := rs / int(mapping.get("texel_vertices", 1))
 	var region_m := float(rs) * float(m["vertex_spacing"])
-	var sh := ForestImportRes.shapes_of(feats, mapping["rules"], zones)
+	var sh := ForestImportRes.shapes_of(feats, mapping["rules"], zones, soft)
 	var types := ForestImportRes.rule_types(mapping["rules"])
 	var texels := {}
 	var on_disk := _maps_in(dir)
@@ -244,7 +246,7 @@ func _work() -> void:
 		out["cancelled"] = true
 		return
 	_set_progress("trees", regions.size(), regions.size())   # the regions' count kept: the run ends at N of N
-	_stage_trees(out, feats, zones, dir, stage)
+	_stage_trees(out, feats, zones, dir, stage, soft)
 
 
 ## The single trees and rows: the import's items merged into the editor's unsaved ones (`trees_edit`)
@@ -252,8 +254,8 @@ func _work() -> void:
 ## file cannot be read whole (it may hold hand-placed trees, and the editor's unsaved ones were read from it) unless
 ## painted work may be overwritten, or when the stage cannot be written. With the editor's unsaved trees handed in, the
 ## editor reads the file again after the swap (`trees_reload`) even when it is unchanged: Overwrite may have dropped them.
-func _stage_trees(out: Dictionary, feats: Array, zones: Array, dir: String, stage: String) -> void:
-	var made := ForestImportRes.items_of(feats, mapping["rules"], zones)
+func _stage_trees(out: Dictionary, feats: Array, zones: Array, dir: String, stage: String, soft: Array = []) -> void:
+	var made := ForestImportRes.items_of(feats, mapping["rules"], zones, soft)
 	var tpath := dir.path_join(ForestTreesRes.FILE)
 	var had := FileAccess.file_exists(tpath)
 	var old := {}

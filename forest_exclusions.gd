@@ -16,6 +16,9 @@ extends RefCounted
 const SCHEMA := "vegetation_exclusions/1"
 
 var _rings: Array[PackedVector2Array] = []
+## A soft zone ({"soft": true}) keeps the ordinary rules' forest out but not a rule marked "over_soft" (ForestImport:
+## a garden bed inside a plot's yard mask, already clipped to the hard ground by its exporter).
+var _soft: Array[bool] = []
 var _boxes: Array[Rect2] = []
 ## Union of every zone's box: a point outside it (almost every tree on the island) is rejected with one
 ## Rect2 test, before any ring is walked.
@@ -27,6 +30,7 @@ var _bounds := Rect2()
 ## a forest in a crater), and leaves the set empty so the map still loads.
 func load_file(path: String, errors: Array) -> void:
 	_rings.clear()
+	_soft.clear()
 	_boxes.clear()
 	_bounds = Rect2()
 	if path == "" or not FileAccess.file_exists(path):
@@ -67,6 +71,7 @@ func set_zones(zones: Array, errors: Array, where: String = "zones") -> void:
 			box = box.expand(p)
 		_bounds = box if _rings.is_empty() else _bounds.merge(box)
 		_rings.append(ring)
+		_soft.append(bool(zd.get("soft", false)))
 		_boxes.append(box)
 
 
@@ -83,6 +88,15 @@ func bounds() -> Rect2:
 ## The zones' rings (world x, z): the forest import writes them into the forest maps as no forest.
 func rings() -> Array[PackedVector2Array]:
 	return _rings.duplicate()
+
+
+## The zones' rings by kind: soft (true) or hard (false).
+func rings_of(soft: bool) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	for i in _rings.size():
+		if _soft[i] == soft:
+			out.append(_rings[i])
+	return out
 
 
 ## True when `p` (world x, z) lies inside any zone. Even-odd, so either winding works.
